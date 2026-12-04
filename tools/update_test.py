@@ -27,7 +27,7 @@ async def main():
         await pg.goto(f'http://127.0.0.1:{PORT}/'); await pg.wait_for_timeout(2500)
         old = await pg.evaluate('VERSION'); new = old + '.test'
         ok &= len(navs) == 1; print('kein Neuladen beim ersten Start:', len(navs) == 1)
-        await pg.evaluate("() => mutate(() => doc.root.children.push(newNode('Bleibt erhalten')))"); await pg.wait_for_timeout(900)
+        await pg.evaluate("() => mutate(() => firstTop().children.push(newNode('Bleibt erhalten')))"); await pg.wait_for_timeout(900)
         for f in ('index.html', 'sw.js'):
             path = os.path.join(tmp, f); s = open(path, encoding='utf-8').read()
             open(path, 'w', encoding='utf-8').write(re.sub(r"VERSION = '[^']*'", f"VERSION = '{new}'", s, count=1))
@@ -35,7 +35,7 @@ async def main():
         v = await pg.locator('#updBar').is_visible(); ok &= v; print('grüne Leiste erscheint:', v)
         await pg.locator('#updBar').click(); await pg.wait_for_timeout(2500)
         v = await pg.evaluate('VERSION') == new; ok &= v; print('neue Version geladen:', v)
-        v = 'Bleibt erhalten' in await pg.evaluate('doc.root.children.map(c => c.title)'); ok &= v; print('Daten erhalten:', v)
+        v = 'Bleibt erhalten' in await pg.evaluate('firstTop().children.map(c => c.title)'); ok &= v; print('Daten erhalten:', v)
         v = await pg.evaluate('caches.keys()') == ['simplewbs-' + new]; ok &= v; print('nur eigener, neuer Cache:', v)
         await b.close()
     shutil.rmtree(tmp, ignore_errors=True)

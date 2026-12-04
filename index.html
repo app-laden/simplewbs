@@ -42,6 +42,18 @@ button.primary:hover{background:#1d4ed8}
 button.danger{color:var(--danger);border-color:#f2b8b8}
 button.icon{min-width:32px;justify-content:center;padding:5px 7px}
 #zoomLbl{min-width:52px;justify-content:center;font-variant-numeric:tabular-nums}
+#bMulti.on{background:#fff7ed;border-color:#ea580c;color:#9a3412}
+.tile .icons{position:absolute;top:6px;right:6px;font-size:13px;line-height:15px;letter-spacing:1px;pointer-events:none;white-space:nowrap}
+.tile.msel,.tile.msel.selected{box-shadow:0 0 0 3px rgba(234,88,12,.75),0 2px 8px rgba(15,23,42,.15)}
+.tile.closed.msel,.tile.closed.msel.selected{box-shadow:5px 5px 0 -1px #fff,5px 5px 0 1px #1f2937,0 0 0 3px rgba(234,88,12,.75)}
+.swatches{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.swatch{width:30px;height:30px;border-radius:7px;border:2px solid #cfd5de;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:#6b7280}
+.swatch.on{border-color:#111827;box-shadow:0 0 0 2px #fff inset}
+.icongrid{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.icongrid button{width:38px;height:36px;font-size:19px;padding:0;justify-content:center;border-radius:7px}
+.icongrid button.on{background:#dbeafe;border-color:#2563eb}
+.cdot{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 3px 0 1px;flex:none}
+.licons{flex:none;margin-right:2px;font-size:.92em;white-space:nowrap}
 .tb-lbl{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;white-space:nowrap}
 input[type=range]{width:80px;accent-color:var(--accent)}
 select{font:inherit;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:#fff}
@@ -75,7 +87,6 @@ select{font:inherit;padding:4px 6px;border:1px solid var(--border);border-radius
 .add-b{left:0;right:0;bottom:-34px;height:34px}
 .add-b span{background:#059669}
 .tile:hover>.add,.tile.selected>.add{display:flex}
-.tile.root>.add-l,.tile.root>.add-r{display:none!important}
 #viewport.dragging .add{display:none!important}
 .tile.drag-src{opacity:.3}
 .tile.drop-child{outline:3px dashed var(--accent);outline-offset:4px;background:#eef4ff}
@@ -266,6 +277,7 @@ body[data-mode="list"] #listView,body[data-mode="gantt"] #ganttView{display:flex
       <button id="zoomLbl" data-act="zoom100" title="Auf 100 % setzen">100%</button>
       <button class="icon" data-act="zoomIn" title="Vergrößern (+)">+</button>
       <button data-act="fit" title="Alles einpassen (0)">Einpassen</button>
+      <button id="bMulti" data-act="multi" title="Mehrere Karten derselben Ebene markieren (am Computer auch mit ⇧ oder Strg/⌘ + Klick)">☐ Mehrfach</button>
     </div>
     <div class="grp" data-modes="wbs">
       <label class="tb-lbl" title="Kachelbreite">B <input type="range" id="sW" min="90" max="340" step="5"></label>
@@ -317,7 +329,7 @@ body[data-mode="list"] #listView,body[data-mode="gantt"] #ganttView{display:flex
 <script>
 'use strict';
 /* ================= App-Daten ================= */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const KONTAKT_URL = 'https://github.com/app-laden';
 /* ================= Grundlagen ================= */
 const $ = s => document.querySelector(s);
@@ -350,8 +362,22 @@ const isISO = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !is
 const fmtDate = iso => iso ? new Date(iso + 'T00:00:00Z').toLocaleDateString('de-DE', {timeZone:'UTC', weekday:'short', day:'2-digit', month:'2-digit', year:'2-digit'}) : '';
 const fmtShort = iso => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(2, 4) : '';
 const isMilestone = n => n.dur === 0 && !n.children.length;
-function newNode(title){ return {id:uid(), title: title ?? 'Neues AP', desc:'', link:'', dur:null, durUnit:'d', staff:[], cost:null, sums:false, pred:[], wish:null, ps:null, pe:null, late:false, lcol:false, att:[], collapsed:false, children:[]}; }
-function newDoc(){ return {root:newNode('Projekt'), settings:defaultSettings()}; }
+function newNode(title){ return {id:uid(), title: title ?? 'Neues AP', desc:'', link:'', dur:null, durUnit:'d', staff:[], cost:null, sums:false, pred:[], wish:null, ps:null, pe:null, late:false, lcol:false, color:'', icons:[], att:[], collapsed:false, children:[]}; }
+// doc.root ist ein unsichtbarer Container; seine Kinder sind die Startelemente (eine oder mehrere WBS nebeneinander)
+const TOP_ID = 'top';
+function makeTop(children){ return Object.assign(newNode(''), {id:TOP_ID, children}); }
+function newDoc(){ return {root:makeTop([newNode('Projekt')]), settings:defaultSettings()}; }
+const tops = () => doc.root.children;
+const firstTop = () => doc.root.children[0];
+const isTop = id => idx.parent.get(id) === doc.root;
+const docTitle = () => { const t = tops(); return t.length === 1 ? (t[0].title || 'Ohne Titel') : t.map(x => x.title || '…').join(' + '); };
+function planRange(){ const t = tops().filter(x => x.ps && x.pe); if (!t.length) return null;
+  return {ps: t.map(x => x.ps).sort()[0], pe: t.map(x => x.pe).sort().slice(-1)[0]}; }
+const CARD_COLORS = [['', 'keine', ''], ['#fee2e2', 'Rot', '#dc2626'], ['#ffedd5', 'Orange', '#ea580c'], ['#fef3c7', 'Gelb', '#ca8a04'], ['#dcfce7', 'Grün', '#16a34a'],
+  ['#ccfbf1', 'Türkis', '#0d9488'], ['#dbeafe', 'Blau', '#2563eb'], ['#ede9fe', 'Violett', '#7c3aed'], ['#fce7f3', 'Pink', '#db2777'], ['#e5e7eb', 'Grau', '#4b5563']];
+const strongOf = c => (CARD_COLORS.find(x => x[0] === c) || [])[2] || '';
+const ICONS = ['⭐', '❗', '⚠️', '✅', '❌', '❓', '💡', '🔥', '🚩', '📌', '🔒', '⏳', '🎯', '💶', '👥', '📅'];
+const isHex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const DUR_UNITS = {h:['Stunde','Stunden'], d:['Tag','Tage'], w:['Woche','Wochen'], m:['Monat','Monate']};
 const fmtNum = v => Number(v).toLocaleString('de-DE', {maximumFractionDigits:2});
 const fmtDur = n => n.dur == null ? '' : fmtNum(n.dur) + ' ' + (DUR_UNITS[n.durUnit] || DUR_UNITS.d)[n.dur === 1 ? 0 : 1];
@@ -407,21 +433,30 @@ function allStaff(){
 let doc = newDoc();
 const attStore = new Map();          // Anhang-ID -> {name,type,size,data(dataURL)}
 let sel = null;
+let msel = new Set();          // Mehrfachauswahl (nur Karten derselben Ebene)
+let multiMode = false;         // Knopf „Mehrfach“: Antippen markiert zusätzlich
+const docOrder = ids => [...ids].filter(i => idx.byId.has(i)).sort((a, b) => idx.order.get(a) - idx.order.get(b));
+const targetsOf = id => (msel.size > 1 && msel.has(id)) ? docOrder(msel) : [id];
 let view = {s:1, tx:40, ty:40};
 let undoStack = [], redoStack = [];
 let clip = null;
 let lastLayout = null;
 let fileName = null;
 let dirty = false;
-const idx = {byId:new Map(), parent:new Map(), code:new Map(), level:new Map(), byCode:new Map(), succ:new Map()};
+const idx = {byId:new Map(), parent:new Map(), code:new Map(), level:new Map(), byCode:new Map(), succ:new Map(), order:new Map()};
 
 /* ================= Baum-Index ================= */
 function reindex(){
-  idx.byId.clear(); idx.parent.clear(); idx.code.clear(); idx.level.clear(); idx.byCode.clear(); idx.succ.clear();
-  (function walk(n, p, code, lvl){
-    idx.byId.set(n.id, n); idx.parent.set(n.id, p); idx.code.set(n.id, code); idx.level.set(n.id, lvl); if (code) idx.byCode.set(code, n.id);
+  idx.byId.clear(); idx.parent.clear(); idx.code.clear(); idx.level.clear(); idx.byCode.clear(); idx.succ.clear(); idx.order.clear();
+  let ord = 0;
+  function walk(n, p, code, lvl){
+    idx.byId.set(n.id, n); idx.parent.set(n.id, p); idx.code.set(n.id, code); idx.level.set(n.id, lvl); idx.order.set(n.id, ord++); if (code) idx.byCode.set(code, n.id);
     n.children.forEach((c, i) => walk(c, n, code ? code + '.' + (i + 1) : String(i + 1), lvl + 1));
-  })(doc.root, null, '', 0);
+  }
+  idx.byId.set(doc.root.id, doc.root); idx.parent.set(doc.root.id, null); idx.code.set(doc.root.id, ''); idx.level.set(doc.root.id, -1);
+  // ein Startelement: ohne Nummer, Kinder 1, 2, 3 … – mehrere Startelemente: 1, 2 … und darunter 1.1, 2.1 …
+  const multi = doc.root.children.length > 1;
+  doc.root.children.forEach((t, i) => walk(t, doc.root, multi ? String(i + 1) : '', 0));
   idx.byId.forEach(n => (n.pred || []).forEach(pid => { if (idx.byId.has(pid)){ if (!idx.succ.has(pid)) idx.succ.set(pid, []); idx.succ.get(pid).push(n.id); } }));
 }
 const codeOf = id => idx.code.get(id) || '0';
@@ -500,7 +535,8 @@ function computeLayout(opts = {}){
     items.push({n, x:nx, y, w:TW, h:TH, lvl, hidden: n.children.length > 0 && k.length === 0});
     return nx;
   }
-  measure(doc.root); place(doc.root, 0, 0, 0);
+  let tx = 0;
+  tops().forEach(t => { measure(t); place(t, tx, 0, 0); tx += t._w + HG * 4; });
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   items.forEach(i => { x0 = Math.min(x0, i.x); y0 = Math.min(y0, i.y); x1 = Math.max(x1, i.x + i.w); y1 = Math.max(y1, i.y + i.h); });
   return {items, edges, bbox:{x:x0, y:y0, w:x1 - x0, h:y1 - y0}};
@@ -516,11 +552,32 @@ function applyFont(){ document.body.style.setProperty('--fs', FS() + 'px'); docu
 function render(){
   reindex();
   if (sel && !idx.byId.has(sel)) sel = null;
+  msel.forEach(id => { if (!idx.byId.has(id)) msel.delete(id); });
+  if (msel.size === 1) msel.clear();
   applyFont();
   curMod().render();
   syncToolbar();
 }
-function select(id){ sel = id; curMod().select(id); }
+function select(id, keepMulti){
+  if (!keepMulti && msel.size){ msel.clear(); paintMulti(); }
+  sel = id; curMod().select(id); syncMultiBtn();
+}
+function paintMulti(){
+  if (mode !== 'wbs') return;
+  world.querySelectorAll('.tile.msel').forEach(t => { if (!msel.has(t.dataset.id)) t.classList.remove('msel'); });
+  msel.forEach(id => { const t = tileEl(id); if (t) t.classList.add('msel'); });
+  syncMultiBtn();
+}
+function syncMultiBtn(){ const b = $('#bMulti'); if (!b) return; b.classList.toggle('on', multiMode || msel.size > 1); b.textContent = msel.size > 1 ? `☑ ${msel.size} markiert` : (multiMode ? '☑ Mehrfach' : '☐ Mehrfach'); }
+function clearMulti(){ if (msel.size){ msel.clear(); paintMulti(); } }
+function toggleMulti(id){
+  if (!msel.size && sel && sel !== id && idx.byId.has(sel)) msel.add(sel);
+  const lv = msel.size ? idx.level.get([...msel][0]) : idx.level.get(id);
+  if (idx.level.get(id) !== lv){ toast('Mehrfachauswahl geht nur mit Karten derselben Ebene'); return; }
+  if (msel.has(id)) msel.delete(id); else msel.add(id);
+  if (msel.size <= 1){ const only = [...msel][0] || null; msel.clear(); paintMulti(); select(only); return; }
+  sel = id; curMod().select(id); paintMulti();
+}
 function reveal(id){ if (curMod().reveal) curMod().reveal(id); }
 function rename(id){ curMod().rename(id); }
 function focusNew(id){ select(id); reveal(id); rename(id); }
@@ -551,11 +608,12 @@ function wbsRender(){
     const n = it.n, el = document.createElement('div');
     const code = doc.settings.codes ? idx.code.get(n.id) : '';
     const hasMeta = n.desc || n.link || n.att.length || n.dur != null || (n.staff && n.staff.length) || n.cost != null;
-    el.className = 'tile' + (n === doc.root ? ' root' : '') + (it.hidden ? ' closed' : '') + (n.id === sel ? ' selected' : '') + (hasMeta || n.children.length ? ' with-foot' : '');
+    el.className = 'tile' + (isTop(n.id) ? ' root' : '') + (msel.has(n.id) ? ' msel' : '') + (it.hidden ? ' closed' : '') + (n.id === sel ? ' selected' : '') + (hasMeta || n.children.length ? ' with-foot' : '');
     el.dataset.id = n.id;
     const showSums = n.sums && n.children.length > 0;
-    const avail = TH - 13 - (code ? 12 : 0) - (hasMeta || n.children.length ? 11 : 0) - (showSums ? 15 : 0);
-    el.style.cssText = `left:${it.x}px;top:${it.y}px;width:${it.w}px;height:${it.h}px;--lc:${lvlColor(it.lvl)};--lines:${Math.max(1, Math.floor(avail / LH()))}`;
+    const icons = (n.icons || []).slice(0, 5);
+    const avail = TH - 13 - (code || icons.length ? 12 : 0) - (hasMeta || n.children.length ? 11 : 0) - (showSums ? 15 : 0);
+    el.style.cssText = `left:${it.x}px;top:${it.y}px;width:${it.w}px;height:${it.h}px;--lc:${lvlColor(it.lvl)};--lines:${Math.max(1, Math.floor(avail / LH()))}` + (n.color ? `;background:${n.color}` : '');
     let meta = '';
     if (n.desc) meta += '<span title="Beschreibung vorhanden">≡</span>';
     if (n.link) meta += '<span title="Link vorhanden">🔗</span>';
@@ -565,7 +623,8 @@ function wbsRender(){
     if (n.cost != null) meta += `<span title="Externe Kosten: ${esc(fmtEUR(n.cost))}">€</span>`;
     if (isMilestone(n)) meta += `<span title="Meilenstein${n.ps ? ': ' + fmtDate(n.ps) : ''}" style="color:${n.late ? '#dc2626' : 'inherit'}">◆</span>`;
     el.innerHTML =
-      (code ? `<div class="code">${esc(code)}</div>` : '') +
+      (code || icons.length ? `<div class="code">${esc(code)}</div>` : '') +
+      (icons.length ? `<div class="icons">${icons.map(esc).join('')}</div>` : '') +
       `<div class="title"><span>${esc(n.title)}</span></div>` +
       (showSums ? `<div class="sums" title="Summe aller Unter-AP">${esc(sumsText(n))}</div>` : '') +
       (meta ? `<div class="meta">${meta}</div>` : '') +
@@ -577,6 +636,7 @@ function wbsRender(){
     frag.appendChild(el);
   }
   world.replaceChildren(frag);
+  paintMulti();
 }
 const tileEl = id => world.querySelector(`.tile[data-id="${id}"]`);
 function applyView(){
@@ -622,14 +682,15 @@ function syncToolbar(){
   $('#bPlan').textContent = mode === 'gantt' ? (stale ? '▶ Neu planen' : '↻ Neu planen') : '▶ Jetzt planen';
   $('#bPlan').title = stale ? 'Daten wurden seit der letzten Planung geändert – Termine neu berechnen' : 'Termine aus Dauern und Vorgängern berechnen';
   document.querySelectorAll('#gZoom button').forEach(b => b.classList.toggle('on', b.dataset.gz === (doc.settings.ganttZoom || 'week')));
-  const ls = $('#levelSel'), d = maxDepth(doc.root);
+  const ls = $('#levelSel'), d = maxDepth(doc.root) - 1;
   let o = '<option value="">Ebenen …</option>';
   for (let i = 1; i <= d; i++) o += `<option value="${i}">bis Ebene ${i} zeigen</option>`;
   o += '<option value="all">Alles aufklappen</option>';
   ls.innerHTML = o; ls.value = '';
-  $('#docName').textContent = (doc.root.title || 'Ohne Titel');
+  $('#docName').textContent = docTitle();
+  syncMultiBtn();
   $('#status').textContent = (mode !== 'wbs' && stale ? 'Planung nicht aktuell · ' : '') + (dirty ? 'nicht als Datei gespeichert' : (fileName ? 'gespeichert' : ''));
-  document.title = (doc.root.title || 'WBS') + ' – simplewbs';
+  document.title = docTitle() + ' – simplewbs';
 }
 
 /* ================= Aktionen ================= */
@@ -640,7 +701,6 @@ function addChild(id){
   focusNew(c.id);
 }
 function addSibling(id, side){
-  if (id === doc.root.id) return addChild(id);
   const n = idx.byId.get(id), p = idx.parent.get(id); if (!n || !p) return;
   const c = newNode();
   mutate(() => { const i = p.children.indexOf(n); p.children.splice(side === 'before' ? i : i + 1, 0, c); });
@@ -653,7 +713,7 @@ function toggle(id){
   select(id);
 }
 function toggleSums(id){ const n = idx.byId.get(id); if (!n) return; mutate(() => { n.sums = !n.sums; }); select(id); }
-function setAllSums(on){ mutate(() => { (function w(x){ if (x.children.length) x.sums = on; x.children.forEach(w); })(doc.root); }); }
+function setAllSums(on){ mutate(() => { (function w(x){ if (x.children.length) x.sums = on; x.children.forEach(w); })(doc.root); doc.root.sums = false; }); }
 function expandBranch(id){
   const n = idx.byId.get(id); if (!n) return;
   const k = CK();
@@ -661,66 +721,85 @@ function expandBranch(id){
 }
 function setLevel(k){
   const ck = CK();
-  mutate(() => { (function w(x, l){ if (x.children.length) x[ck] = l >= k; x.children.forEach(c => w(c, l + 1)); })(doc.root, 0); });
+  mutate(() => { const w = (x, l) => { if (x.children.length) x[ck] = l >= k; x.children.forEach(c => w(c, l + 1)); }; tops().forEach(t => w(t, 0)); });
   fitIfWbs();
 }
+const onlyTopLeft = ids => tops().every(t => ids.includes(t.id));
 function copyNode(id, silent){
-  const n = idx.byId.get(id); if (!n) return;
-  clip = {data: JSON.parse(snapshot(n)), title: n.title, count: countDesc(n) + 1, keepIds:false};
-  if (!silent) toast(`„${n.title}“ kopiert` + (clip.count > 1 ? ` (${clip.count} AP)` : ''));
+  const ids = targetsOf(id);
+  const ns = ids.map(i => idx.byId.get(i)).filter(Boolean); if (!ns.length) return;
+  clip = {data: ns.map(n => JSON.parse(snapshot(n))), title: ns.length > 1 ? ns.length + ' Karten' : ns[0].title,
+    count: ns.reduce((a, n) => a + countDesc(n) + 1, 0), keepIds:false};
+  if (!silent) toast((ns.length > 1 ? `${ns.length} Karten kopiert` : `„${ns[0].title}“ kopiert`) + (clip.count > ns.length ? ` (${clip.count} AP)` : ''));
 }
 function cutNode(id){
-  if (id === doc.root.id){ toast('Das oberste AP kann nicht ausgeschnitten werden'); return; }
+  const ids = targetsOf(id);
+  if (onlyTopLeft(ids)){ toast('Mindestens ein Startelement muss bleiben'); return; }
   copyNode(id, true); clip.keepIds = true;
-  const n = idx.byId.get(id), p = idx.parent.get(id), i = p.children.indexOf(n);
-  mutate(() => p.children.splice(i, 1));
-  select(p.id);
-  toast(`„${clip.title}“ ausgeschnitten – mit „Einfügen“ wieder einsetzen`);
+  const first = idx.byId.get(ids[0]), p = idx.parent.get(ids[0]);
+  mutate(() => ids.forEach(i => { const n = idx.byId.get(i), pp = idx.parent.get(i); pp.children.splice(pp.children.indexOf(n), 1); }));
+  select(p && p !== doc.root ? p.id : (firstTop() && firstTop().id));
+  toast(`${clip.title.startsWith('„') ? clip.title : '„' + clip.title + '“'} ausgeschnitten – mit „Einfügen“ wieder einsetzen`);
 }
 async function pasteNode(id){
   if (!clip){ toast('Zwischenablage ist leer'); return; }
   const t = idx.byId.get(id); if (!t) return;
-  let where = 'child';
-  if (id !== doc.root.id){
-    where = await modal({title:'Einfügen',
-      body:`<p>„${esc(clip.title)}“${clip.count > 1 ? ` mit ${clip.count - 1} Unter-AP` : ''} einfügen –<br>parallel zu „${esc(t.title)}“ oder als Unter-AP davon?</p>`,
-      buttons:[{label:'Abbrechen', value:null}, {label:'Als Unter-AP', value:'child'}, {label: mode === 'wbs' ? 'Parallel (rechts daneben)' : 'Parallel (darunter)', value:'after', primary:true}]});
-    if (!where) return;
-  }
-  const raw = JSON.parse(JSON.stringify(clip.data));
-  const c = (clip.keepIds && !idx.byId.has(raw.id)) ? raw : withNewIds(raw);
+  const what = Array.isArray(clip.data) && clip.data.length > 1 ? `${clip.data.length} Karten` : `„${esc(clip.title)}“`;
+  const where = await modal({title:'Einfügen',
+    body:`<p>${what}${clip.count > (clip.data.length || 1) ? ` (insgesamt ${clip.count} AP)` : ''} einfügen –<br>parallel zu „${esc(t.title)}“ oder als Unter-AP davon?</p>` +
+      (isTop(id) ? '<p class="hint">Parallel zu einem Startelement entsteht eine weitere WBS daneben.</p>' : ''),
+    buttons:[{label:'Abbrechen', value:null}, {label:'Als Unter-AP', value:'child'}, {label: mode === 'wbs' ? 'Parallel (rechts daneben)' : 'Parallel (darunter)', value:'after', primary:true}]});
+  if (!where) return;
+  const raws = JSON.parse(JSON.stringify(Array.isArray(clip.data) ? clip.data : [clip.data]));
+  const keep = clip.keepIds && raws.every(r => !idx.byId.has(r.id));
+  const cs = raws.map(r => keep ? r : withNewIds(r));
   clip.keepIds = false;
   const tt = idx.byId.get(id); if (!tt) return;
   mutate(() => {
-    if (where === 'child'){ tt.children.push(c); tt[CK()] = false; }
-    else { const p = idx.parent.get(id); p.children.splice(p.children.indexOf(tt) + 1, 0, c); }
+    if (where === 'child'){ tt.children.push(...cs); tt[CK()] = false; }
+    else { const p = idx.parent.get(id); p.children.splice(p.children.indexOf(tt) + 1, 0, ...cs); }
   });
-  select(c.id); reveal(c.id);
+  if (cs.length > 1){ msel = new Set(cs.map(c => c.id)); select(cs[0].id, true); } else select(cs[0].id);
+  reveal(cs[0].id);
 }
 async function deleteNode(id){
-  if (id === doc.root.id){ toast('Das oberste AP kann nicht gelöscht werden'); return; }
-  const n = idx.byId.get(id); if (!n) return;
-  const cnt = countDesc(n);
-  if (cnt){
-    const ok = await modal({title:'Arbeitspaket löschen', body:`<p>„${esc(n.title)}“ mit <b>${cnt}</b> Unter-AP löschen?</p><p class="hint">Mit „Rückgängig“ lässt sich das wiederherstellen.</p>`,
+  const ids = targetsOf(id);
+  if (onlyTopLeft(ids)){ toast(tops().length === 1 ? 'Das einzige Startelement kann nicht gelöscht werden' : 'Mindestens ein Startelement muss bleiben'); return; }
+  const ns = ids.map(i => idx.byId.get(i)).filter(Boolean); if (!ns.length) return;
+  const cnt = ns.reduce((a, n) => a + countDesc(n), 0);
+  if (cnt || ns.length > 1){
+    const what = ns.length > 1 ? `<b>${ns.length}</b> markierte Karten` : `„${esc(ns[0].title)}“`;
+    const ok = await modal({title:'Arbeitspaket löschen', body:`<p>${what}${cnt ? ` mit <b>${cnt}</b> Unter-AP` : ''} löschen?</p><p class="hint">Mit „Rückgängig“ lässt sich das wiederherstellen.</p>`,
       buttons:[{label:'Abbrechen', value:false}, {label:'Löschen', value:true, danger:true}]});
     if (!ok) return;
   }
-  const p = idx.parent.get(id), i = p.children.indexOf(n);
-  mutate(() => p.children.splice(i, 1));
-  const next = p.children[i] || p.children[i - 1] || p;
-  select(next.id);
+  const p = idx.parent.get(ids[0]), i = p.children.indexOf(ns[0]);
+  mutate(() => ns.forEach(n => { const pp = idx.parent.get(n.id); pp.children.splice(pp.children.indexOf(n), 1); }));
+  msel.clear();
+  const next = p.children[Math.min(i, p.children.length - 1)] || (p !== doc.root ? p : firstTop());
+  select(next ? next.id : null);
 }
 function moveNode(id, targetId, zone){
   const n = idx.byId.get(id), p = idx.parent.get(id), t = idx.byId.get(targetId);
   if (!n || !p || !t || isInSubtree(n, targetId)) return;
-  if (zone !== 'child' && targetId === doc.root.id) zone = 'child';
   mutate(() => {
     p.children.splice(p.children.indexOf(n), 1);
     if (zone === 'child'){ t.children.push(n); t[CK()] = false; }
     else { const tp = idx.parent.get(targetId); let i = tp.children.indexOf(t); if (zone === 'after') i++; tp.children.splice(i, 0, n); }
   });
   select(id); reveal(id);
+}
+// mehrere Karten gemeinsam verschieben (Reihenfolge bleibt erhalten)
+function moveNodes(ids, targetId, zone){
+  const t = idx.byId.get(targetId); if (!t) return;
+  const ns = ids.map(i => idx.byId.get(i)).filter(Boolean);
+  if (!ns.length || ns.some(n => isInSubtree(n, targetId))) return;
+  mutate(() => {
+    ns.forEach(n => { const pp = idx.parent.get(n.id); pp.children.splice(pp.children.indexOf(n), 1); });
+    if (zone === 'child'){ t.children.push(...ns); t[CK()] = false; }
+    else { const tp = idx.parent.get(targetId); let i = tp.children.indexOf(t); if (zone === 'after') i++; tp.children.splice(i, 0, ...ns); }
+  });
+  msel = new Set(ns.map(n => n.id)); select(ns[0].id, true); reveal(ns[0].id);
 }
 function indentNode(id){
   const n = idx.byId.get(id), p = idx.parent.get(id); if (!n || !p) return;
@@ -790,13 +869,13 @@ vp.addEventListener('pointerdown', e => {
   const tile = e.target.closest('.tile');
   if (tile){
     const id = tile.dataset.id;
-    if (e.button === 2){ select(id); return; }
+    if (e.button === 2){ select(id, msel.has(id)); return; }
     if (e.button !== 0) return;
-    press = {id, x:e.clientX, y:e.clientY, pid:e.pointerId, wasSel: sel === id};
+    press = {id, x:e.clientX, y:e.clientY, pid:e.pointerId, wasSel: sel === id && !msel.size, add: multiMode || e.shiftKey || e.metaKey || e.ctrlKey};
     if (e.pointerType !== 'mouse'){
       press.timer = setTimeout(() => {
         if (!press) return; const p = press; press = null;
-        select(p.id); openTileMenu(p.id, p.x, p.y); menuOpenedAt = Date.now();
+        select(p.id, msel.has(p.id)); openTileMenu(p.id, p.x, p.y); menuOpenedAt = Date.now();
       }, 550);
     }
   } else if (e.button === 0 || e.button === 1){
@@ -819,8 +898,7 @@ window.addEventListener('pointermove', e => {
     if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6){
       clearTimeout(press.timer);
       const p = press; press = null;
-      if (p.id === doc.root.id){ pan = {x:p.x, y:p.y, tx:view.tx, ty:view.ty, moved:true, pid:p.pid}; vp.classList.add('panning'); }
-      else startDrag(p, e.clientX, e.clientY);
+      startDrag(p, e.clientX, e.clientY);
     }
   }
   if (pan && e.pointerId === pan.pid){
@@ -837,14 +915,15 @@ function endPointer(e){
     clearTimeout(press.timer);
     const p = press; press = null;
     const now = Date.now();
-    if (lastTap.id === p.id && now - lastTap.t < 420){ clearTimeout(renameT); lastTap = {id:null, t:0}; select(p.id); openEditor(p.id); }
+    if (p.add){ lastTap = {id:null, t:0}; toggleMulti(p.id); }
+    else if (lastTap.id === p.id && now - lastTap.t < 420){ clearTimeout(renameT); lastTap = {id:null, t:0}; select(p.id); openEditor(p.id); }
     else {
       lastTap = {id:p.id, t:now}; select(p.id);
       if (p.wasSel) renameT = setTimeout(() => { if (sel === p.id && !modals.length) inlineEdit(p.id); }, 430);
     }
   }
   if (pan && e.pointerId === pan.pid){
-    if (!pan.moved) select(null);
+    if (!pan.moved && !multiMode) select(null);
     pan = null; vp.classList.remove('panning');
   }
 }
@@ -858,14 +937,15 @@ function startDrag(p, x, y){
   const ghost = src.cloneNode(true);
   ghost.classList.add('ghost'); ghost.classList.remove('selected');
   ghost.querySelectorAll('.add').forEach(a => a.remove());
-  const cnt = countDesc(n);
-  if (cnt){ const b = document.createElement('div'); b.className = 'badge'; b.textContent = '+' + cnt; ghost.appendChild(b); }
+  const moveIds = targetsOf(p.id);
+  const cnt = moveIds.length > 1 ? moveIds.length : countDesc(n);
+  if (cnt){ const b = document.createElement('div'); b.className = 'badge'; b.textContent = moveIds.length > 1 ? cnt + ' Karten' : '+' + cnt; ghost.appendChild(b); }
   document.body.appendChild(ghost);
-  const ids = subtreeIds(n);
+  const ids = new Set(); moveIds.forEach(i => subtreeIds(idx.byId.get(i), ids));
   ids.forEach(id => { const t = tileEl(id); if (t) t.classList.add('drag-src'); });
-  drag = {id:p.id, pid:p.pid, ghost, ids, offX:(p.x - r.left) / view.s, offY:(p.y - r.top) / view.s, lx:x, ly:y, target:null, zone:null};
+  drag = {id:p.id, moveIds, pid:p.pid, ghost, ids, offX:(p.x - r.left) / view.s, offY:(p.y - r.top) / view.s, lx:x, ly:y, target:null, zone:null};
   vp.classList.add('dragging');
-  select(p.id);
+  select(p.id, moveIds.length > 1);
   moveDrag(x, y);
   drag.raf = requestAnimationFrame(dragLoop);
 }
@@ -881,8 +961,7 @@ function updateDropTarget(){
   const t = els.find(el => el.classList && el.classList.contains('tile') && !el.classList.contains('ghost'));
   if (!t || drag.ids.has(t.dataset.id)) return;
   const r = t.getBoundingClientRect(), fx = (drag.lx - r.left) / r.width;
-  let zone = fx < 0.25 ? 'before' : fx > 0.75 ? 'after' : 'child';
-  if (t.dataset.id === doc.root.id) zone = 'child';
+  const zone = fx < 0.25 ? 'before' : fx > 0.75 ? 'after' : 'child';
   t.classList.add('drop-' + zone); drag.target = t.dataset.id; drag.zone = zone;
 }
 function dragLoop(){
@@ -899,7 +978,7 @@ function endDragVisuals(){
   world.querySelectorAll('.drag-src').forEach(t => t.classList.remove('drag-src'));
   vp.classList.remove('dragging');
 }
-function finishDrag(){ const d = drag; endDragVisuals(); drag = null; if (d.target) moveNode(d.id, d.target, d.zone); }
+function finishDrag(){ const d = drag; endDragVisuals(); drag = null; if (!d.target) return; if (d.moveIds.length > 1) moveNodes(d.moveIds, d.target, d.zone); else moveNode(d.id, d.target, d.zone); }
 function cancelDrag(){ if (!drag) return; endDragVisuals(); drag = null; }
 
 world.addEventListener('click', e => {
@@ -923,7 +1002,7 @@ vp.addEventListener('contextmenu', e => {
   e.preventDefault();
   if (Date.now() - menuOpenedAt < 800) return;
   const t = e.target.closest('.tile');
-  if (t){ select(t.dataset.id); openTileMenu(t.dataset.id, e.clientX, e.clientY); }
+  if (t){ select(t.dataset.id, msel.has(t.dataset.id)); openTileMenu(t.dataset.id, e.clientX, e.clientY); }
   else openBgMenu(e.clientX, e.clientY);
 });
 window.addEventListener('resize', () => applyView());
@@ -950,17 +1029,33 @@ function closeMenu(){ const m = $('#menu'); if (m) m.remove(); }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#menu')) closeMenu(); }, true);
 function openTileMenu(id, x, y){
   const n = idx.byId.get(id); if (!n) return;
-  const isRoot = id === doc.root.id, hasKids = n.children.length > 0, w = mode === 'wbs', k = CK();
+  const hasKids = n.children.length > 0, w = mode === 'wbs', k = CK(), top = isTop(id), single = top && tops().length === 1;
+  const grp = targetsOf(id);
+  if (grp.length > 1){
+    showMenu([
+      [`${grp.length} Karten markiert`, '', () => {}, true],
+      ['Farbe & Icons …', '', () => openStyleDialog(grp)],
+      '-',
+      ['Ausschneiden', MOD + 'X', () => cutNode(id)],
+      ['Kopieren', MOD + 'C', () => copyNode(id)],
+      '-',
+      ['Markierung aufheben', 'Esc', () => clearMulti()],
+      '-',
+      [`${grp.length} Karten löschen`, 'Entf', () => deleteNode(id), false, 'danger'],
+    ], x, y);
+    return;
+  }
   showMenu([
     ['Eigenschaften …', 'Doppelklick', () => openEditor(id)],
     ['Umbenennen', 'F2', () => rename(id)],
+    ['Farbe & Icons …', '', () => openStyleDialog([id])],
     '-',
     ['Unter-AP anlegen', w ? 'Tab' : 'Einfg', () => addChild(id)],
-    [w ? 'AP links daneben anlegen' : 'AP darüber anlegen', '', () => addSibling(id, 'before'), isRoot],
-    [w ? 'AP rechts daneben anlegen' : 'AP darunter anlegen', '⇧Enter', () => addSibling(id, 'after'), isRoot],
-    ...(w ? [] : [['Einrücken (Unter-AP des vorherigen)', 'Tab', () => indentNode(id), isRoot], ['Ausrücken (eine Ebene höher)', '⇧Tab', () => outdentNode(id), isRoot]]),
+    [top ? (w ? 'Neue WBS links daneben' : 'Neue WBS darüber') : (w ? 'AP links daneben anlegen' : 'AP darüber anlegen'), '', () => addSibling(id, 'before')],
+    [top ? (w ? 'Neue WBS rechts daneben' : 'Neue WBS darunter') : (w ? 'AP rechts daneben anlegen' : 'AP darunter anlegen'), '⇧Enter', () => addSibling(id, 'after')],
+    ...(w ? [] : [['Einrücken (Unter-AP des vorherigen)', 'Tab', () => indentNode(id)], ['Ausrücken (eine Ebene höher)', '⇧Tab', () => outdentNode(id), top]]),
     '-',
-    ['Ausschneiden', MOD + 'X', () => cutNode(id), isRoot],
+    ['Ausschneiden', MOD + 'X', () => cutNode(id), single],
     ['Kopieren', MOD + 'C', () => copyNode(id)],
     ['Einfügen …', MOD + 'V', () => pasteNode(id), !clip],
     '-',
@@ -968,15 +1063,16 @@ function openTileMenu(id, x, y){
     ['Ganzen Zweig aufklappen', '', () => expandBranch(id), !hasKids],
     ...(w ? [[n.sums ? 'Summen ausblenden' : 'Summen der Unter-AP anzeigen', 'Σ', () => toggleSums(id), !hasKids]] : []),
     '-',
-    ['Löschen', 'Entf', () => deleteNode(id), isRoot, 'danger'],
+    ['Löschen', 'Entf', () => deleteNode(id), single, 'danger'],
   ], x, y);
 }
 function openBgMenu(x, y){
-  if (mode !== 'wbs'){ showMenu([['Alles aufklappen', '', () => setLevel(Infinity)], ['Nur oberste Ebene zeigen', '', () => setLevel(1)], '-', ['Jetzt planen', '', () => runPlan()]], x, y); return; }
+  if (mode !== 'wbs'){ showMenu([['Neues Startelement (parallele WBS)', '', () => addSibling(tops()[tops().length - 1].id, 'after')], '-', ['Alles aufklappen', '', () => setLevel(Infinity)], ['Nur oberste Ebene zeigen', '', () => setLevel(1)], '-', ['Jetzt planen', '', () => runPlan()]], x, y); return; }
   showMenu([
     ['Alles einpassen', '0', fit],
     ['Alles aufklappen', '', () => setLevel(Infinity)],
     ['Nur oberste Ebene zeigen', '', () => setLevel(1)],
+    ['Neue WBS daneben (weiteres Startelement)', '', () => addSibling(tops()[tops().length - 1].id, 'after')],
     ['Summen bei allen übergeordneten AP zeigen', '', () => setAllSums(true)],
     ['Summen überall ausblenden', '', () => setAllSums(false)],
     '-',
@@ -1048,6 +1144,34 @@ function sumBoxHTML(n){
     <div class="hint" style="margin-top:4px">Die Dauer ist die Summe aller Aufwände, nicht die Projektlaufzeit.${mixed ? ' Gemischte Einheiten werden in Tage umgerechnet (1 Tag = 8 Std., 1 Woche = 5 Tage, 1 Monat = 20 Tage).' : ''} Berechnet aus den gespeicherten Werten.</div>
   </div>`;
 }
+function stylePicker(color, icons, mixed){
+  const st = {color, icons:new Set(icons), touchedColor:false, touchedIcons:false};
+  const el = document.createElement('div');
+  el.innerHTML = `<label>Farbe der Karte${mixed ? ' <span style="font-weight:400">(unterschiedlich – nur bei Auswahl geändert)</span>' : ''}</label>
+    <div class="swatches">${CARD_COLORS.map(([c, nm]) => `<button type="button" class="swatch${!mixed && c === color ? ' on' : ''}" data-c="${c}" title="${nm}" style="background:${c || '#fff'}">${c ? '' : '∅'}</button>`).join('')}</div>
+    <label>Icons <span style="font-weight:400">(mehrere möglich)</span></label>
+    <div class="icongrid">${ICONS.map(ic => `<button type="button" data-i="${ic}" class="${st.icons.has(ic) ? 'on' : ''}">${ic}</button>`).join('')}</div>`;
+  el.querySelectorAll('.swatch').forEach(b => b.onclick = () => { st.color = b.dataset.c; st.touchedColor = true; el.querySelectorAll('.swatch').forEach(x => x.classList.toggle('on', x === b)); });
+  el.querySelectorAll('.icongrid button').forEach(b => b.onclick = () => { const ic = b.dataset.i; st.touchedIcons = true;
+    if (st.icons.has(ic)) st.icons.delete(ic); else st.icons.add(ic); b.classList.toggle('on', st.icons.has(ic)); });
+  st.el = el; st.iconList = () => ICONS.filter(ic => st.icons.has(ic));
+  return st;
+}
+function openStyleDialog(ids){
+  const ns = ids.map(i => idx.byId.get(i)).filter(Boolean); if (!ns.length) return;
+  const colors = new Set(ns.map(n => n.color || '')), mixed = colors.size > 1;
+  const common = ICONS.filter(ic => ns.every(n => (n.icons || []).includes(ic)));
+  const st = stylePicker(mixed ? null : ns[0].color || '', common, mixed);
+  const body = document.createElement('div'); body.className = 'form';
+  if (ns.length > 1) body.innerHTML = `<div class="info">${ns.length} Karten · Icons werden für alle auf die hier gewählten gesetzt.</div>`;
+  body.appendChild(st.el);
+  modal({title: ns.length > 1 ? 'Farbe & Icons für ' + ns.length + ' Karten' : 'Farbe & Icons', body, size:'wide',
+    buttons:[{label:'Abbrechen', value:false}, {label:'Übernehmen', value:true, primary:true}]}).then(ok => {
+    if (!ok || (!st.touchedColor && !st.touchedIcons)) return;
+    const icons = st.iconList();
+    mutate(() => ns.forEach(n => { if (st.touchedColor) n.color = st.color; if (st.touchedIcons) n.icons = [...icons]; }));
+  });
+}
 function openEditor(id){
   const n = idx.byId.get(id); if (!n) return;
   const tmp = {att:[...n.att]};
@@ -1070,12 +1194,14 @@ function openEditor(id){
     <label>Mitarbeiter</label>
     <div class="staff-box" id="fStaffBox"><span id="fStaff"></span><input type="text" id="fStaffIn" placeholder="Name eingeben, Enter …" autocomplete="off" list="fStaffList"><datalist id="fStaffList"></datalist></div>
     <div class="staff-known" id="fKnown"></div>
+    <div id="fStyle"></div>
     ${n.children.length ? sumBoxHTML(n) : ''}
     <label>Link<div class="inrow"><input type="url" id="fLink" placeholder="https://…"><a class="btn" id="fOpen" target="_blank" rel="noopener">Öffnen ↗</a></div></label>
     <label>Anhänge</label>
     <div class="att-list" id="fAtt"></div>
     <div class="dropzone" id="fDrop">PDF, Bild oder andere Datei hierher ziehen oder <button type="button" id="fAdd">Datei anhängen …</button></div>`;
   const $b = s => body.querySelector(s);
+  const stP = stylePicker(n.color || '', n.icons || [], false); $b('#fStyle').appendChild(stP.el);
   $b('#fTitle').value = n.title; $b('#fDesc').value = n.desc; $b('#fLink').value = n.link;
   $b('#fDur').value = n.dur == null ? '' : String(n.dur).replace('.', ',');
   $b('#fDurUnit').value = n.durUnit || 'd';
@@ -1167,10 +1293,11 @@ function openEditor(id){
     const dur = parseNum($b('#fDur').value), du = $b('#fDurUnit').value, cost = parseNum($b('#fCost').value);
     const sumsOn = $b('#fSums') ? $b('#fSums').checked : !!node.sums;
     const wish = isISO($b('#fWish').value) ? $b('#fWish').value : null;
-    const same = JSON.stringify(tmp.pred) === JSON.stringify(predIds(node)) && wish === (node.wish || null) && sumsOn === !!node.sums && t === node.title && d === node.desc && l === node.link && JSON.stringify(tmp.att) === JSON.stringify(node.att) &&
+    const color = stP.color || '', icons = stP.iconList();
+    const same = color === (node.color || '') && JSON.stringify(icons) === JSON.stringify(node.icons || []) && JSON.stringify(tmp.pred) === JSON.stringify(predIds(node)) && wish === (node.wish || null) && sumsOn === !!node.sums && t === node.title && d === node.desc && l === node.link && JSON.stringify(tmp.att) === JSON.stringify(node.att) &&
       dur === node.dur && (dur == null || du === node.durUnit) && cost === node.cost && JSON.stringify(tmp.staff) === JSON.stringify(node.staff || []);
     if (same) return;
-    mutate(() => { node.title = t; node.desc = d; node.link = l; node.att = tmp.att; node.dur = dur; node.durUnit = du; node.cost = cost; node.staff = tmp.staff; node.sums = sumsOn; node.pred = tmp.pred; node.wish = wish; });
+    mutate(() => { node.title = t; node.desc = d; node.link = l; node.att = tmp.att; node.dur = dur; node.durUnit = du; node.cost = cost; node.staff = tmp.staff; node.sums = sumsOn; node.pred = tmp.pred; node.wish = wish; node.color = color; node.icons = icons; });
   });
 }
 function showAttachment(a, isImg, isPdf){
@@ -1231,15 +1358,20 @@ function serialize(pretty = true){
     id:n.id, title:n.title, description:n.desc, link:n.link,
     duration: n.dur == null ? null : {value:n.dur, unit:n.durUnit || 'd'}, staff:[...(n.staff || [])], externalCosts:n.cost, showSums:!!n.sums,
     predecessors: predIds(n), wishDate: n.wish || null, plannedStart: n.ps || null, plannedEnd: n.pe || null, wishMissed: !!n.late,
+    color: n.color || '', icons: [...(n.icons || [])],
     collapsed:!!n.collapsed, collapsedList:!!n.lcol,
     attachments: n.att.map(aid => { const a = attStore.get(aid); return a ? {id:aid, name:a.name, type:a.type, size:a.size, data:a.data} : null; }).filter(Boolean),
     children: n.children.map(ser)
   });
-  return JSON.stringify({format:'simplewbs', version:2, title:doc.root.title, savedAt:new Date().toISOString(),
-    settings:doc.settings, root:ser(doc.root)}, null, pretty ? 2 : 0);
+  const t = tops().map(ser);
+  // „roots“ = alle Startelemente; „root“ zusätzlich, wenn es nur eines gibt (lesbar für ältere Versionen)
+  const out = {format:'simplewbs', version:3, title:docTitle(), savedAt:new Date().toISOString(), settings:doc.settings, roots:t};
+  if (t.length === 1) out.root = t[0];
+  return JSON.stringify(out, null, pretty ? 2 : 0);
 }
 function loadData(obj){
-  if (!obj || typeof obj !== 'object' || !obj.root) throw new Error('Keine gültige WBS-Datei (Feld „root“ fehlt).');
+  const rootsJ = obj && typeof obj === 'object' ? (Array.isArray(obj.roots) && obj.roots.length ? obj.roots : (obj.root ? [obj.root] : null)) : null;
+  if (!rootsJ) throw new Error('Keine gültige WBS-Datei (Feld „roots“ bzw. „root“ fehlt).');
   const seen = new Set();
   attStore.clear();
   const conv = j => {
@@ -1251,6 +1383,7 @@ function loadData(obj){
       cost: j.externalCosts != null && isFinite(+j.externalCosts) ? +j.externalCosts : null, sums: !!j.showSums,
       pred: Array.isArray(j.predecessors) ? j.predecessors.map(String) : [], wish: isISO(j.wishDate) ? j.wishDate : null,
       ps: isISO(j.plannedStart) ? j.plannedStart : null, pe: isISO(j.plannedEnd) ? j.plannedEnd : null, late: !!j.wishMissed, lcol: !!j.collapsedList,
+      color: isHex(j.color) ? j.color.toLowerCase() : '', icons: Array.isArray(j.icons) ? j.icons.filter(x => typeof x === 'string' && x.length <= 8).slice(0, 8) : [],
       collapsed:!!j.collapsed, att:[], children:[]};
     (Array.isArray(j.attachments) ? j.attachments : []).forEach(a => {
       if (!a || typeof a.data !== 'string') return;
@@ -1261,14 +1394,14 @@ function loadData(obj){
     n.children = (Array.isArray(j.children) ? j.children : []).map(conv);
     return n;
   };
-  const root = conv(obj.root);
-  doc = {root, settings:Object.assign(defaultSettings(), obj.settings || {})};
+  seen.add(TOP_ID);
+  doc = {root:makeTop(rootsJ.map(conv)), settings:Object.assign(defaultSettings(), obj.settings || {})};
   if (!Array.isArray(doc.settings.listCols)) doc.settings.listCols = [...DEFAULT_LIST_COLS];
   if (!isISO(doc.settings.projectStart)) doc.settings.projectStart = todayISO();
-  undoStack = []; redoStack = []; sel = null;
+  undoStack = []; redoStack = []; sel = null; msel.clear();
 }
 async function saveDoc(){
-  const name = fileName || slug(doc.root.title) + '.wbs.json';
+  const name = fileName || slug(docTitle()) + '.wbs.json';
   const ok = await saveFile(name, serialize(), 'application/json');
   if (ok){ fileName = name; dirty = false; syncToolbar(); scheduleAutosave(); toast('WBS gespeichert: ' + name); }
 }
@@ -1342,6 +1475,14 @@ function wrapText(text, maxW, maxLines){
   }
   return lines;
 }
+const _iconPNG = new Map();
+function iconPNG(ic){
+  if (_iconPNG.has(ic)) return _iconPNG.get(ic);
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.font = '50px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(ic, 32, 36);
+  const u = c.toDataURL('image/png'); _iconPNG.set(ic, u); return u;
+}
 function buildScene(scope, withMeta){
   const L = computeLayout({all: scope === 'all'});
   const tiles = L.items.map(it => {
@@ -1349,11 +1490,12 @@ function buildScene(scope, withMeta){
     const mp = []; if (n.dur != null) mp.push(fmtDur(n)); if (n.staff && n.staff.length) mp.push(n.staff.length + ' MA'); if (n.cost != null) mp.push(fmtEUR(n.cost)); if (n.desc) mp.push('Beschr.'); if (n.link) mp.push('Link'); if (n.att.length) mp.push(n.att.length + ' Anh.');
     const meta = withMeta ? mp.join(' · ') : '';
     const sums = n.sums && n.children.length ? sumsLines(n, it.w - 12) : [];
-    const top = it.y + (code ? 22 : 9), bottom = it.y + it.h - (meta ? 13 : 5) - sums.length * 12 - (sums.length ? 2 : 0);
+    const icons = (n.icons || []).slice(0, 5);
+    const top = it.y + (code || icons.length ? 22 : 9), bottom = it.y + it.h - (meta ? 13 : 5) - sums.length * 12 - (sums.length ? 2 : 0);
     const lh = LH();
     const lines = wrapText(n.title || '', it.w - 14, Math.max(1, Math.floor((bottom - top) / lh)));
     const ty = top + Math.max(0, (bottom - top - lines.length * lh) / 2) + FS() * 0.92;
-    return {x:it.x, y:it.y, w:it.w, h:it.h, color:lvlColor(it.lvl), code, lines, ty, thick:it.hidden, meta, sums, sy: bottom + 10};
+    return {x:it.x, y:it.y, w:it.w, h:it.h, color:lvlColor(it.lvl), code, lines, ty, thick:it.hidden, meta, sums, sy: bottom + 10, fill:n.color || '#ffffff', icons};
   });
   let b = {x:L.bbox.x - 8, y:L.bbox.y - 8, w:L.bbox.w + 20, h:L.bbox.h + 20};
   if (scope === 'viewport'){ const r = vp.getBoundingClientRect(); b = {x:-view.tx / view.s, y:-view.ty / view.s, w:r.width / view.s, h:r.height / view.s}; }
@@ -1362,10 +1504,11 @@ function buildScene(scope, withMeta){
 function sceneSVG(sc){
   let s = `<g fill="none" stroke="#8a94a6" stroke-width="1.3">` + sc.edges.map(e => `<path d="M${e.map(p => p[0] + ' ' + p[1]).join(' L')}"/>`).join('') + '</g>';
   for (const t of sc.tiles){
-    if (t.thick) s += `<rect x="${t.x + 4}" y="${t.y + 4}" width="${t.w}" height="${t.h}" rx="7" fill="#fff" stroke="#1f2937" stroke-width="1.6"/>`;
-    s += `<rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="7" fill="#fff" stroke="${t.thick ? '#1f2937' : '#9aa3b2'}" stroke-width="${t.thick ? 3.5 : 1.2}"/>`;
+    if (t.thick) s += `<rect x="${t.x + 4}" y="${t.y + 4}" width="${t.w}" height="${t.h}" rx="7" fill="${t.fill}" stroke="#1f2937" stroke-width="1.6"/>`;
+    s += `<rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="7" fill="${t.fill}" stroke="${t.thick ? '#1f2937' : '#9aa3b2'}" stroke-width="${t.thick ? 3.5 : 1.2}"/>`;
     s += `<rect x="${t.x + 3}" y="${t.y + 3}" width="${t.w - 6}" height="4" rx="2" fill="${t.color}"/>`;
     if (t.code) s += `<text x="${t.x + 8}" y="${t.y + 18}" font-size="10" fill="#6b7280" font-family="${FONT}">${esc(t.code)}</text>`;
+    t.icons.forEach((ic, i) => { s += `<image href="${iconPNG(ic)}" x="${t.x + t.w - 20 - (t.icons.length - 1 - i) * 15}" y="${t.y + 7}" width="14" height="14"/>`; });
     t.lines.forEach((ln, i) => { s += `<text x="${t.x + t.w / 2}" y="${t.ty + i * LH()}" font-size="${FS()}" font-weight="bold" text-anchor="middle" fill="#1d2330" font-family="${FONT}">${esc(ln)}</text>`; });
     if (t.meta) s += `<text x="${t.x + 8}" y="${t.y + t.h - 5}" font-size="9" fill="#6b7280" font-family="${FONT}">${esc(t.meta)}</text>`;
     t.sums.forEach((ln, i) => { s += `<text x="${t.x + t.w / 2}" y="${t.sy + i * 12}" font-size="10" font-weight="bold" text-anchor="middle" fill="#1e3a8a" font-family="${FONT}">${esc(ln)}</text>`; });
@@ -1392,7 +1535,7 @@ function pageMarkup(P, pg, i, f, u, svgInner, o){
   const s = v => (v * f).toFixed(3) + u;
   const n = P.pages.length;
   let h = `<div class="ppage" style="width:${s(P.PW)};height:${s(P.PH)}">`;
-  if (o.header) h += `<div class="phdr" style="left:${s(P.m)};right:${s(P.m)};top:${s(P.m)};font-size:${s(3.4)}"><b>${esc(doc.root.title)}</b><span>${new Date().toLocaleDateString('de-DE')}</span></div>`;
+  if (o.header) h += `<div class="phdr" style="left:${s(P.m)};right:${s(P.m)};top:${s(P.m)};font-size:${s(3.4)}"><b>${esc(docTitle())}</b><span>${new Date().toLocaleDateString('de-DE')}</span></div>`;
   h += `<svg xmlns="http://www.w3.org/2000/svg" style="left:${s(P.m)};top:${s(P.m + P.hdr)};width:${s(P.pw)};height:${s(P.ph)}" viewBox="${pg.x0} ${pg.y0} ${P.rw} ${P.rh}" preserveAspectRatio="xMinYMin meet">${svgInner}</svg>`;
   if (o.pageNums) h += `<div class="pftr" style="right:${s(P.m)};bottom:${s(P.m)};font-size:${s(2.8)}">Seite ${i + 1}/${n}${n > 1 ? ` · Zeile ${pg.r + 1}, Spalte ${pg.c + 1}` : ''}</div>`;
   return h + '</div>';
@@ -1417,12 +1560,13 @@ async function makePDF(sc, P, o){
     sc.edges.forEach(e => { for (let j = 1; j < e.length; j++) pdf.line(X(e[j - 1][0]), Y(e[j - 1][1]), X(e[j][0]), Y(e[j][1])); });
     sc.tiles.forEach(t => {
       if (!vis(t.x, t.y, t.w + 6, t.h + 6)) return;
-      pdf.setFillColor('#ffffff');
+      pdf.setFillColor(t.fill);
       if (t.thick){ pdf.setDrawColor('#1f2937'); pdf.setLineWidth(1.6 * k); pdf.roundedRect(X(t.x + 4), Y(t.y + 4), t.w * k, t.h * k, 7 * k, 7 * k, 'FD'); }
       pdf.setDrawColor(t.thick ? '#1f2937' : '#9aa3b2'); pdf.setLineWidth((t.thick ? 3.5 : 1.2) * k);
       pdf.roundedRect(X(t.x), Y(t.y), t.w * k, t.h * k, 7 * k, 7 * k, 'FD');
       pdf.setFillColor(t.color); pdf.roundedRect(X(t.x + 3), Y(t.y + 3), (t.w - 6) * k, 4 * k, 2 * k, 2 * k, 'F');
       if (t.code){ pdf.setFont('helvetica', 'normal'); pdf.setFontSize(pt(10)); pdf.setTextColor('#6b7280'); pdf.text(pdfSafe(t.code), X(t.x + 8), Y(t.y + 18)); }
+      t.icons.forEach((ic, i) => { try { pdf.addImage(iconPNG(ic), 'PNG', X(t.x + t.w - 20 - (t.icons.length - 1 - i) * 15), Y(t.y + 7), 14 * k, 14 * k); } catch (e){} });
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(pt(FS())); pdf.setTextColor('#1d2330');
       t.lines.forEach((ln, j) => pdf.text(pdfSafe(ln), X(t.x + t.w / 2), Y(t.ty + j * LH()), {align:'center'}));
       if (t.sums.length){ pdf.setFont('helvetica', 'bold'); pdf.setFontSize(pt(10)); pdf.setTextColor('#1e3a8a'); t.sums.forEach((ln, i) => pdf.text(pdfSafe(ln), X(t.x + t.w / 2), Y(t.sy + i * 12), {align:'center'})); }
@@ -1433,12 +1577,12 @@ async function makePDF(sc, P, o){
     pdf.rect(0, 0, P.PW, P.m + P.hdr, 'F'); pdf.rect(0, P.PH - P.m - P.ftr, P.PW, P.m + P.ftr, 'F');
     pdf.rect(0, 0, P.m, P.PH, 'F'); pdf.rect(P.PW - P.m, 0, P.m, P.PH, 'F');
     pdf.setTextColor('#333333');
-    if (o.header){ pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.text(pdfSafe(doc.root.title), P.m, P.m + 4);
+    if (o.header){ pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.text(pdfSafe(docTitle()), P.m, P.m + 4);
       pdf.setFont('helvetica', 'normal'); pdf.text(date, P.PW - P.m, P.m + 4, {align:'right'}); }
     if (o.pageNums){ pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor('#666666');
       pdf.text(`Seite ${i + 1}/${n}` + (n > 1 ? ` - Zeile ${pg.r + 1}, Spalte ${pg.c + 1}` : ''), P.PW - P.m, P.PH - P.m - 0.5, {align:'right'}); }
   });
-  pdf.setProperties({title: pdfSafe(doc.root.title), creator:'simplewbs'});
+  pdf.setProperties({title: pdfSafe(docTitle()), creator:'simplewbs'});
   return pdf.output('blob');
 }
 function openPrint(){
@@ -1515,12 +1659,12 @@ function openPrint(){
   const ro = new ResizeObserver(() => update());
   const doPDF = async (btn, hint) => {
     const old = btn.textContent; btn.disabled = true; btn.textContent = 'Erzeuge PDF …';
-    try { const blob = await makePDF(sc, P, o); if (await saveFile(slug(doc.root.title) + '.pdf', blob)) toast(hint || 'PDF erstellt'); }
+    try { const blob = await makePDF(sc, P, o); if (await saveFile(slug(docTitle()) + '.pdf', blob)) toast(hint || 'PDF erstellt'); }
     catch (err){ toast('PDF-Erstellung fehlgeschlagen: ' + (err.message || err), 5000); }
     finally { btn.disabled = false; btn.textContent = old; }
   };
   modal({title:'Drucken / PDF-Export', body, size:'xl', buttons:[
-    {label:'SVG speichern', action:() => { const b = sc.bbox; saveFile(slug(doc.root.title) + '.svg',
+    {label:'SVG speichern', action:() => { const b = sc.bbox; saveFile(slug(docTitle()) + '.svg',
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x} ${b.y} ${b.w} ${b.h}" width="${b.w}" height="${b.h}"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="#fff"/>${sceneSVG(sc)}</svg>`, 'image/svg+xml'); }},
     {label:'PDF speichern', action:btn => doPDF(btn)},
     {label:'Drucken', primary:true, action:btn => {
@@ -1617,7 +1761,8 @@ function runPlan(opts = {}){
     mutate(() => { idx.byId.forEach(n => { const x = r.res.get(n.id); n.ps = dayToISO(x.s); n.pe = dayToISO(x.e); n.late = x.late; }); doc.settings.planSig = sig; });
   } else { doc.settings.planSig = sig; render(); scheduleAutosave(); }
   if (!opts.silent || r.warn.noDur.length || r.warn.late.length){
-    const msg = ['Geplant: ' + fmtDate(doc.root.ps) + ' bis ' + fmtDate(doc.root.pe)];
+    const PR = planRange() || {};
+    const msg = ['Geplant: ' + fmtDate(PR.ps) + ' bis ' + fmtDate(PR.pe)];
     if (r.warn.noDur.length) msg.push(r.warn.noDur.length + ' AP ohne Dauer mit 1 Tag angesetzt');
     if (r.warn.late.length) msg.push(r.warn.late.length + ' Wunschtermin(e) nicht haltbar');
     if (r.warn.invalid) msg.push(r.warn.invalid + ' ungültige Vorgänger ignoriert');
@@ -1627,7 +1772,8 @@ function runPlan(opts = {}){
 }
 function visibleRows(){
   const rows = [];
-  (function w(n, l){ rows.push({n, lvl:l}); if (!n.lcol) n.children.forEach(c => w(c, l + 1)); })(doc.root, 0);
+  const w = (n, l) => { rows.push({n, lvl:l}); if (!n.lcol) n.children.forEach(c => w(c, l + 1)); };
+  tops().forEach(t => w(t, 0));   // mehrere Startelemente = parallele Vorgänge auf oberster Ebene
   return rows;
 }
 function workdaysBetween(a, b){
@@ -1652,12 +1798,14 @@ const LIST = {
     const stale = isPlanStale();
     let h = '<thead><tr><th></th><th>Nr.</th><th style="min-width:' + Math.round(FS() * 20) + 'px">Bezeichnung</th>' + cols.map(c => `<th>${c.label}</th>`).join('') + '</tr></thead><tbody>';
     for (const {n, lvl} of visibleRows()){
-      const isSum = n.children.length > 0, ms = isMilestone(n), root = n === doc.root;
+      const isSum = n.children.length > 0, ms = isMilestone(n), root = isTop(n.id) && tops().length === 1;
       h += `<tr data-id="${n.id}" class="${isSum ? 'sum' : ''}${n.id === sel ? ' sel' : ''}">`;
       h += `<td class="grip" title="Ziehen zum Verschieben">⋮⋮</td><td class="c-code">${esc(codeOf(n.id))}</td>`;
       h += `<td><div class="tcell" style="padding-left:${lvl * Math.round(FS() * 1.4)}px">` +
         (isSum ? `<button class="ltog" title="${n.lcol ? 'Aufklappen' : 'Zuklappen'}">${n.lcol ? '▸' : '▾'}</button>` : '<button class="ltog sp" tabindex="-1"></button>') +
+        (n.color ? `<span class="cdot" style="background:${strongOf(n.color)}" title="Farbe"></span>` : '') +
         (ms ? `<span class="msym${n.late ? ' late' : ''}" title="Meilenstein">◆</span>` : '') +
+        ((n.icons || []).length ? `<span class="licons">${n.icons.map(esc).join('')}</span>` : '') +
         `<input data-k="title" value="${esc(n.title)}"></div></td>`;
       for (const c of cols){
         switch (c.key){
@@ -1695,7 +1843,7 @@ const LIST = {
   rename(id){ const el = ltable.querySelector(`tr[data-id="${id}"] input[data-k="title"]`); if (el){ el.focus(); el.select(); } },
   keydown(e){
     const k = e.key;
-    if (!sel){ if (k === 'ArrowDown' || k === 'ArrowUp'){ e.preventDefault(); select(doc.root.id); } return; }
+    if (!sel){ if (k === 'ArrowDown' || k === 'ArrowUp'){ e.preventDefault(); select(firstTop().id); } return; }
     const rows = visibleRows(), i = rows.findIndex(r => r.n.id === sel);
     if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')){ e.preventDefault(); moveStep(sel, k === 'ArrowUp' ? -1 : 1); }
     else if (k === 'ArrowUp' || k === 'ArrowDown'){ e.preventDefault(); const r = rows[i + (k === 'ArrowUp' ? -1 : 1)]; if (r){ select(r.n.id); reveal(r.n.id); } }
@@ -1765,7 +1913,7 @@ window.addEventListener('pointermove', e => {
   if (!ldrag.started){
     if (Math.hypot(e.clientX - ldrag.x, e.clientY - ldrag.y) < 6) return;
     clearTimeout(ldrag.timer);
-    if (!ldrag.grip || ldrag.id === doc.root.id){ ldrag = null; return; }
+    if (!ldrag.grip){ ldrag = null; return; }
     ldrag.started = true;
     const n = idx.byId.get(ldrag.id);
     ldrag.ids = subtreeIds(n);
@@ -1785,8 +1933,7 @@ function listDropTarget(){
   const el = document.elementFromPoint(ldrag.lx, ldrag.ly); const tr = el && el.closest && el.closest('#ltable tr[data-id]');
   if (!tr || ldrag.ids.has(tr.dataset.id)) return;
   const r = tr.getBoundingClientRect(), fy = (ldrag.ly - r.top) / r.height;
-  let zone = fy < 0.3 ? 'before' : fy > 0.7 ? 'after' : 'child';
-  if (tr.dataset.id === doc.root.id) zone = 'child';
+  const zone = fy < 0.3 ? 'before' : fy > 0.7 ? 'after' : 'child';
   tr.classList.add('drop-' + zone); ldrag.target = tr.dataset.id; ldrag.zone = zone;
 }
 function listDragLoop(){
@@ -1827,17 +1974,18 @@ function isoWeek(d){ const t = d + 3 - ((dow(d) + 6) % 7); const y = new Date(t 
 const ymd = d => { const x = new Date(d * DAYMS); return [x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate()]; };
 let gstate = {d0:0, px:7, rows:[]};
 const GANTT = {
-  mount(){ runPlan({silent:true}); requestAnimationFrame(() => { if (!gstate.scrolled){ GANTT.scrollToDay(isoToDay(doc.root.ps || todayISO()) - 2, true); gstate.scrolled = true; } }); },
+  mount(){ runPlan({silent:true}); requestAnimationFrame(() => { if (!gstate.scrolled){ GANTT.scrollToDay(isoToDay((planRange() || {}).ps || todayISO()) - 2, true); gstate.scrolled = true; } }); },
   render(){
     const keepL = gscroll.scrollLeft, keepT = gscroll.scrollTop, keepD0 = gstate.d0, keepPx = gstate.px;
     const fs = FS(), RH = Math.round(fs * 2.15 + 2), HR = Math.round(fs * 1.75);
     const rows = visibleRows();
-    if (!doc.root.ps){
+    const PR = planRange();
+    if (!PR){
       gscroll.innerHTML = `<div class="g-msg"><b>Noch keine Planung vorhanden.</b><br>Trage in der AP-Liste Dauern und Vorgänger ein und klicke auf „Jetzt planen“ – oder hier oben auf „Neu planen“.</div>`;
       gstate.rows = rows; return;
     }
     const z = GZ[doc.settings.ganttZoom] || GZ.week, px = z.px;
-    let d0 = isoToDay(doc.root.ps) - z.pad, d1 = isoToDay(doc.root.pe) + z.pad;
+    let d0 = isoToDay(PR.ps) - z.pad, d1 = isoToDay(PR.pe) + z.pad;
     const today = isoToDay(todayISO());
     d0 = Math.min(d0, today - z.pad); d1 = Math.max(d1, today + z.pad);
     const zk = doc.settings.ganttZoom || 'week';
@@ -1910,7 +2058,7 @@ const GANTT = {
         xEnd = x2;
       } else {
         const x1 = X(s), w = Math.max(3, X(e + 1) - x1);
-        bs += `<rect x="${x1}" y="${y + RH * .24}" width="${w}" height="${RH * .52}" rx="3" fill="${lvlColor(Math.max(1, r.lvl))}">${tip}</rect>`;
+        bs += `<rect x="${x1}" y="${y + RH * .24}" width="${w}" height="${RH * .52}" rx="3" fill="${strongOf(n.color) || lvlColor(Math.max(1, r.lvl))}">${tip}</rect>`;
         xEnd = x1 + w;
       }
       bs += `<text x="${xEnd + 6}" y="${y + RH / 2 + fs * .3}" fill="#4b5563">${esc(n.title)}</text>`;
@@ -1923,7 +2071,7 @@ const GANTT = {
       const dd = n.ps ? (ms ? '◆' : workdaysBetween(n.ps, n.pe) + ' Tg.') : '';
       lh += `<div class="g-row${isSum ? ' sum' : ''}${n.id === sel ? ' sel' : ''}" data-id="${n.id}" style="grid-template-columns:${gcols};height:${RH}px">` +
         `<div class="dt">${esc(codeOf(n.id))}</div>` +
-        `<div class="gname" style="padding-left:${5 + lvl * Math.round(fs * 1.3)}px">${isSum ? `<button class="ltog">${n.lcol ? '▸' : '▾'}</button>` : '<button class="ltog sp" tabindex="-1"></button>'}${ms ? `<span class="msym${n.late ? ' late' : ''}">◆</span>` : ''}<span class="t" title="${esc(n.title)}">${esc(n.title)}</span></div>` +
+        `<div class="gname" style="padding-left:${5 + lvl * Math.round(fs * 1.3)}px">${isSum ? `<button class="ltog">${n.lcol ? '▸' : '▾'}</button>` : '<button class="ltog sp" tabindex="-1"></button>'}${n.color ? `<span class="cdot" style="background:${strongOf(n.color)}"></span>` : ''}${ms ? `<span class="msym${n.late ? ' late' : ''}">◆</span>` : ''}${(n.icons || []).length ? `<span class="licons">${n.icons.map(esc).join('')}</span>` : ''}<span class="t" title="${esc(n.title)}">${esc(n.title)}</span></div>` +
         `<div class="dt" title="${esc(fmtDate(n.ps))}">${esc(fmtShort(n.ps))}</div><div class="dt" title="${esc(fmtDate(n.pe))}">${esc(fmtShort(n.pe))}</div><div class="dt" style="text-align:right">${dd}</div></div>`;
     });
     const corner = ['Nr.', 'Bezeichnung', 'Start', 'Ende', 'Dauer'].map(t => `<div>${t}</div>`).join('');
@@ -1953,14 +2101,14 @@ const GANTT = {
   scrollToDay(d, left){ const vw = gscroll.clientWidth - (gstate.LW || 0); gscroll.scrollLeft = (d - gstate.d0) * gstate.px - (left ? 0 : vw / 2); },
   setZoom(z){ if (!GZ[z]) return; doc.settings.ganttZoom = z; render(); scheduleAutosave(); },
   fitZoom(){
-    if (!doc.root.ps) return;
-    const span = isoToDay(doc.root.pe) - isoToDay(doc.root.ps) + 1, vw = gscroll.clientWidth - (gstate.LW || 300) - 20;
+    const PR = planRange(); if (!PR) return;
+    const span = isoToDay(PR.pe) - isoToDay(PR.ps) + 1, vw = gscroll.clientWidth - (gstate.LW || 300) - 20;
     const z = ['day', 'week', 'month', 'year'].find(k => (span + 2 * GZ[k].pad) * GZ[k].px <= vw) || 'year';
-    GANTT.setZoom(z); requestAnimationFrame(() => GANTT.scrollToDay(isoToDay(doc.root.ps) - GZ[z].pad, true));
+    GANTT.setZoom(z); requestAnimationFrame(() => GANTT.scrollToDay(isoToDay(PR.ps) - GZ[z].pad, true));
   },
   keydown(e){
     const k = e.key;
-    if (!sel){ if (k === 'ArrowDown' || k === 'ArrowUp'){ e.preventDefault(); select(doc.root.id); } return; }
+    if (!sel){ if (k === 'ArrowDown' || k === 'ArrowUp'){ e.preventDefault(); select(firstTop().id); } return; }
     const rows = visibleRows(), i = rows.findIndex(r => r.n.id === sel);
     if (k === 'ArrowUp' || k === 'ArrowDown'){ e.preventDefault(); const r = rows[i + (k === 'ArrowUp' ? -1 : 1)]; if (r){ select(r.n.id); reveal(r.n.id); } }
     else if (k === ' '){ e.preventDefault(); toggle(sel); }
@@ -2000,7 +2148,7 @@ MODULES.wbs = {
     if (k === '+' || k === '='){ setZoom(view.s * 1.2); return; }
     if (k === '-'){ setZoom(view.s / 1.2); return; }
     if (k === '0'){ fit(); return; }
-    if (!sel) { if (k.startsWith('Arrow')) { select(doc.root.id); ensureVisible(doc.root.id); e.preventDefault(); } return; }
+    if (!sel) { if (k.startsWith('Arrow')) { select(firstTop().id); ensureVisible(firstTop().id); e.preventDefault(); } return; }
     const n = idx.byId.get(sel), p = idx.parent.get(sel);
     if (k === 'Delete' || k === 'Backspace'){ e.preventDefault(); deleteNode(sel); }
     else if (k === 'F2' || (k === 'Enter' && !e.shiftKey)){ e.preventDefault(); inlineEdit(sel); }
@@ -2009,7 +2157,7 @@ MODULES.wbs = {
     else if (k === ' '){ e.preventDefault(); toggle(sel); }
     else if (k.startsWith('Arrow')){
       e.preventDefault(); let t = null;
-      if (k === 'ArrowUp') t = p;
+      if (k === 'ArrowUp') t = p === doc.root ? null : p;
       else if (k === 'ArrowDown') t = (!n.collapsed && n.children[0]) || null;
       else if (p){ const i = p.children.indexOf(n); t = p.children[i + (k === 'ArrowLeft' ? -1 : 1)] || null; }
       if (t){ select(t.id); ensureVisible(t.id); }
@@ -2033,11 +2181,13 @@ function openHelp(){
     <li>Übergeordnete AP sind Sammelvorgänge: ihr Zeitraum ergibt sich aus den Unter-AP.</li></ul>`;
   const wbs = `<h4>Arbeitspakete anlegen</h4><ul>
     <li>Maus über eine Kachel (iPad: Kachel antippen) → blaue <b>+</b> links/rechts legen ein AP auf gleicher Ebene an, das grüne <b>+</b> unten ein Unter-AP.</li>
+    <li><b>Mehrere WBS nebeneinander:</b> am obersten Element links oder rechts auf <b>+</b> (oder Rechtsklick auf den Hintergrund → „Neue WBS daneben“). In AP-Liste und Gantt stehen die Startelemente dann parallel auf oberster Ebene.</li>
     <li>Beim Anlegen kannst du gleich den Namen tippen. <kbd>Enter</kbd> fertig, <kbd>Tab</kbd> fertig + nächstes AP daneben, <kbd>⇧Tab</kbd> fertig + Unter-AP.</li></ul>
   <h4>Bearbeiten</h4><ul>
     <li><b>Markiertes AP nochmal anklicken</b> → direkt umbenennen.</li>
     <li><b>Doppelklick / Doppeltipp</b> öffnet die Eigenschaften (Beschreibung, Dauer, Vorgänger, Wunschtermin, Mitarbeiter, Kosten, Link, Anhänge).</li>
-    <li><b>Rechtsklick</b> (iPad: lange drücken): Löschen, Kopieren, Ausschneiden, Einfügen (parallel oder als Unter-AP), Summen …</li>
+    <li><b>Rechtsklick</b> (iPad: lange drücken): Löschen, Kopieren, Ausschneiden, Einfügen (parallel oder als Unter-AP), Summen, <b>Farbe & Icons</b> …</li>
+    <li><b>Mehrere Karten markieren:</b> <kbd>⇧</kbd> oder <kbd>${MOD.replace('+', '')}</kbd> + Klick (iPad: Knopf <b>Mehrfach</b> oben, dann antippen). Nur Karten derselben Ebene. Markierte Karten zusammen ziehen, einfärben, kopieren, ausschneiden oder löschen. <kbd>Esc</kbd> hebt die Markierung auf.</li>
     <li><b>Verschieben:</b> Kachel ziehen und auf ein anderes AP fallen lassen. Mitte = als Unter-AP, linker/rechter Rand = davor/dahinter. Unter-AP wandern immer mit.</li></ul>
   <h4>Ansicht</h4><ul>
     <li>Knopf unten rechts in der Kachel klappt Unter-AP auf/zu. Zugeklappte Kacheln mit Unter-AP haben einen <b>fetten Rahmen</b>.</li>
@@ -2090,9 +2240,10 @@ $('#toolbar').addEventListener('click', e => {
   ({
     new: newDocAction, open: openDoc, save: saveDoc, undo, redo,
     zoomIn: () => setZoom(view.s * 1.2), zoomOut: () => setZoom(view.s / 1.2), zoom100: () => setZoom(1), fit,
+    multi: () => { multiMode = !multiMode; if (!multiMode) clearMulti(); syncMultiBtn(); toast(multiMode ? 'Mehrfach: Karten antippen, um sie zu markieren' : 'Mehrfachauswahl aus'); },
     fsUp: () => setSetting('fontSize', clamp(FS() + 1, 9, 24)), fsDown: () => setSetting('fontSize', clamp(FS() - 1, 9, 24)),
     plan: () => runPlan(),
-    lAdd: () => addSibling(sel || doc.root.id, 'after'), lAddChild: () => addChild(sel || doc.root.id),
+    lAdd: () => addSibling(sel || firstTop().id, 'after'), lAddChild: () => addChild(sel || firstTop().id),
     lIn: need(indentNode), lOut: need(outdentNode), lUp: need(id => moveStep(id, -1)), lDown: need(id => moveStep(id, 1)), lDel: need(deleteNode),
     lView: openListView, gFit: () => GANTT.fitZoom(), gToday: () => GANTT.scrollToDay(isoToDay(todayISO())),
     print: openPrint, help: openHelp
@@ -2116,7 +2267,7 @@ document.addEventListener('keydown', e => {
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
   const mod = e.metaKey || e.ctrlKey, k = e.key;
-  if (k === 'Escape'){ closeMenu(); if (drag) cancelDrag(); return; }
+  if (k === 'Escape'){ closeMenu(); if (drag) cancelDrag(); clearMulti(); return; }
   if (mod){
     const kk = k.toLowerCase();
     if (kk === 'z' && !e.shiftKey){ e.preventDefault(); undo(); return; }
