@@ -1,6 +1,6 @@
 // simplewbs – Service Worker (Offline-Betrieb)
 // Bei jeder neuen Version VERSION hier UND in index.html gleich erhöhen.
-const VERSION = '1.1.0';
+const VERSION = '1.0.0';
 const PREFIX = 'simplewbs-';
 const CACHE = PREFIX + VERSION;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './jspdf.umd.min.js'];
