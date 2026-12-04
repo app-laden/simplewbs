@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>simplewbs</title>
+<meta name="description" content="simplewbs – Projektstrukturplan, AP-Liste und Gantt im Browser">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="simplewbs">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+:root{--bg:#eef0f3;--fg:#1d2330;--muted:#6b7280;--accent:#2563eb;--accent-soft:#dbe7ff;--border:#d4d8df;--danger:#dc2626}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--fg);background:var(--bg);font-size:14px}
+#app{display:flex;flex-direction:column;height:100%;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#fff}
+#toolbar{display:flex;flex-wrap:wrap;gap:6px 4px;align-items:center;padding:calc(6px + env(safe-area-inset-top)) 8px 6px 8px;background:#fff;border-bottom:1px solid var(--border);user-select:none;-webkit-user-select:none;z-index:20}
+.grp{display:flex;gap:3px;align-items:center;padding:0 8px 0 4px;border-right:1px solid var(--border)}
+.grp:last-child{border-right:0}
+.modebtn{font-weight:700;letter-spacing:.02em;border-color:#b9c6dd;background:#f3f6fb;gap:6px}
+.modebtn .caret{font-size:10px;color:var(--muted)}
+.docname{color:var(--muted);margin-left:6px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body[data-mode] .grp[data-modes],body[data-mode] [data-modes]{display:none}
+body[data-mode="wbs"] .grp[data-modes~="wbs"],body[data-mode="list"] .grp[data-modes~="list"],body[data-mode="gantt"] .grp[data-modes~="gantt"]{display:flex}
+body[data-mode="wbs"] button[data-modes~="wbs"]{display:inline-flex}
+#bPlan.stale{background:#ea580c;border-color:#ea580c}
+.seg{display:inline-flex}
+.seg button{border-radius:0;margin-left:-1px}
+.seg button:first-child{border-radius:6px 0 0 6px;margin-left:0}
+.seg button:last-child{border-radius:0 6px 6px 0}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff;position:relative;z-index:1}
+input[type=date]{font:inherit;padding:3px 5px;border:1px solid var(--border);border-radius:6px;background:#fff}
+button,.btn{font:inherit;border:1px solid var(--border);background:#fff;color:var(--fg);border-radius:6px;padding:5px 9px;cursor:pointer;touch-action:manipulation;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:4px;line-height:1.2}
+button:hover,.btn:hover{background:#f3f5f8}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:#1d4ed8}
+button.danger{color:var(--danger);border-color:#f2b8b8}
+button.icon{min-width:32px;justify-content:center;padding:5px 7px}
+#zoomLbl{min-width:52px;justify-content:center;font-variant-numeric:tabular-nums}
+.tb-lbl{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;white-space:nowrap}
+input[type=range]{width:80px;accent-color:var(--accent)}
+select{font:inherit;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:#fff}
+#status{font-size:12px;color:var(--muted);margin-left:auto;padding-right:4px;white-space:nowrap}
+#viewport{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  background-color:var(--bg);background-image:radial-gradient(#cfd4dc 1px,transparent 1px);background-size:22px 22px}
+#viewport.panning{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.tile{position:absolute;background:#fff;border:1.5px solid #b3bbc7;border-radius:8px;box-shadow:0 1px 3px rgba(15,23,42,.08);display:flex;flex-direction:column;padding:9px 7px 4px;cursor:pointer;-webkit-touch-callout:none}
+.tile::before{content:"";position:absolute;left:2px;right:2px;top:2px;height:4px;border-radius:3px;background:var(--lc)}
+.tile.with-foot{padding-bottom:15px}
+.tile.closed{border:4px solid #1f2937;box-shadow:5px 5px 0 -1px #fff,5px 5px 0 1px #1f2937,0 2px 6px rgba(15,23,42,.15)}
+.tile.closed::before{left:0;right:0;top:0}
+.tile:hover{border-color:#7d8aa0}
+.tile.closed:hover{border-color:#000}
+.tile.selected{box-shadow:0 0 0 3px rgba(37,99,235,.55),0 2px 8px rgba(15,23,42,.15)}
+.tile.closed.selected{box-shadow:5px 5px 0 -1px #fff,5px 5px 0 1px #1f2937,0 0 0 3px rgba(37,99,235,.55)}
+.tile .code{font-size:10px;color:var(--muted);height:12px;line-height:12px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.tile .title{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:600;font-size:var(--fs,13px);line-height:var(--lh,16px);overflow:hidden;min-height:0}
+.tile .title span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines,2);overflow:hidden;overflow-wrap:anywhere}
+.tile .sums{font-size:11px;line-height:13px;color:#1e3a8a;background:#eef4ff;border-radius:4px;text-align:center;padding:1px 4px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:1px 0 1px;font-weight:600;flex:none}
+.tile .meta{position:absolute;left:7px;bottom:2px;font-size:11px;color:var(--muted);display:flex;gap:5px;line-height:13px}
+.tile .tog{position:absolute;right:3px;bottom:2px;font-size:10px;height:16px;padding:0 5px;border-radius:8px;background:#f1f4f8;border-color:#cfd5de;line-height:14px;font-weight:600}
+.tile.closed .tog{background:#1f2937;color:#fff;border-color:#1f2937;right:1px;bottom:0}
+.add{position:absolute;display:none;align-items:center;justify-content:center;z-index:6;cursor:pointer}
+.add span{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:17px;line-height:22px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.add span:hover{transform:scale(1.15)}
+.add-l{left:-32px;top:0;bottom:0;width:32px}
+.add-r{right:-32px;top:0;bottom:0;width:32px}
+.add-b{left:0;right:0;bottom:-34px;height:34px}
+.add-b span{background:#059669}
+.tile:hover>.add,.tile.selected>.add{display:flex}
+.tile.root>.add-l,.tile.root>.add-r{display:none!important}
+#viewport.dragging .add{display:none!important}
+.tile.drag-src{opacity:.3}
+.tile.drop-child{outline:3px dashed var(--accent);outline-offset:4px;background:#eef4ff}
+.tile.drop-before{box-shadow:-9px 0 0 -3px var(--accent)}
+.tile.drop-after{box-shadow:9px 0 0 -3px var(--accent)}
+.ghost{position:fixed!important;left:0;top:0;pointer-events:none;z-index:1000;opacity:.92;transform-origin:0 0;box-shadow:0 10px 28px rgba(0,0,0,.28)!important}
+.ghost .badge{position:absolute;right:-10px;top:-10px;background:var(--accent);color:#fff;border-radius:10px;font-size:11px;padding:1px 7px;font-weight:700}
+.inline-edit{position:absolute;left:4px;right:4px;top:16px;bottom:4px;z-index:8;font:600 var(--fs,13px)/var(--lh,16px) inherit;font-family:inherit;text-align:center;border:2px solid var(--accent);border-radius:5px;padding:3px;resize:none;outline:none;user-select:text;-webkit-user-select:text}
+#drophint{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(37,99,235,.1);border:3px dashed var(--accent);font-size:18px;color:var(--accent);font-weight:600;pointer-events:none}
+#viewport.filedrop #drophint{display:flex}
+/* Menu */
+#menu{position:fixed;z-index:2000;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:4px;min-width:230px;user-select:none;-webkit-user-select:none}
+#menu .mi{display:flex;justify-content:space-between;gap:16px;padding:7px 10px;border-radius:5px;cursor:pointer}
+#menu .mi:hover{background:var(--accent-soft)}
+#menu .mi.dis{opacity:.35;pointer-events:none}
+#menu .mi.danger{color:var(--danger)}
+#menu .mi kbd{font:12px inherit;font-family:inherit;color:var(--muted)}
+#menu .sep{height:1px;background:var(--border);margin:4px 2px}
+/* Modal */
+.modal-back{position:fixed;inset:0;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;z-index:3000;padding:12px}
+.modal{background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:420px;max-width:100%;max-height:100%;display:flex;flex-direction:column}
+.modal.wide{width:620px}
+.modal.xl{width:1100px;height:92vh}
+.modal h3{margin:0;padding:14px 18px 10px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.modal h3 .x{border:0;font-size:20px;padding:0 6px;color:var(--muted)}
+.modal .mbody{padding:4px 18px 12px;overflow:auto;flex:1;min-height:0}
+.modal .mfoot{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px 14px;border-top:1px solid #eef0f3;flex-wrap:wrap}
+.form label{display:block;margin:10px 0 0;font-size:12px;color:var(--muted);font-weight:600}
+.form input[type=text],.form input[type=url],.form textarea{display:block;width:100%;margin-top:4px;font:inherit;font-size:15px;color:var(--fg);padding:7px 9px;border:1px solid var(--border);border-radius:6px;user-select:text;-webkit-user-select:text}
+.form textarea{resize:vertical;min-height:90px}
+.form .inrow{display:flex;gap:6px;align-items:center;margin-top:4px}
+.form .inrow input{margin-top:0}
+.form .info{font-size:12px;color:var(--muted);margin-top:2px}
+.att-list{margin-top:6px;display:flex;flex-direction:column;gap:6px}
+.att{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:8px;padding:6px 8px}
+.att .thumb{width:44px;height:44px;border-radius:5px;object-fit:cover;background:#f1f4f8;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--muted);flex:none;cursor:pointer}
+.att .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.att .nm small{display:block;color:var(--muted)}
+.att button{padding:3px 7px;font-size:12px}
+.sumbox{margin-top:12px;border:1px solid #c9d8f5;background:#f5f8ff;border-radius:8px;padding:8px 10px;font-size:13px}
+.sumbox table{border-collapse:collapse;width:100%;margin-top:4px}
+.sumbox td{padding:2px 6px 2px 0;vertical-align:top}
+.sumbox td:first-child{color:var(--muted);width:150px}
+.sumbox .num{text-align:right;font-variant-numeric:tabular-nums}
+.sumbox label.chk{display:flex;gap:6px;align-items:center;margin:0;font-weight:600;color:var(--fg);font-size:13px}
+.cols2{display:flex;gap:18px;flex-wrap:wrap}
+.form select{font-size:15px;padding:6px}
+.staff-box{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:4px;border:1px solid var(--border);border-radius:6px;padding:5px 6px;cursor:text;min-height:38px}
+.staff-box #fStaff{display:contents}
+.staff-box input{flex:1;min-width:140px;border:0!important;outline:none;padding:3px!important;margin:0!important;font:inherit;font-size:15px}
+.chip{display:inline-flex;align-items:center;gap:3px;background:var(--accent-soft);color:#1e3a8a;border:0;border-radius:12px;padding:3px 9px;font-size:13px;line-height:1.3}
+.chip button{border:0;background:none;padding:0 2px;color:#1e3a8a;font-size:15px;line-height:1}
+.staff-known{margin-top:6px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.staff-known .chip{background:#f1f4f8;color:var(--fg);cursor:pointer}
+.staff-known .chip:hover{background:var(--accent-soft)}
+.dropzone{margin-top:8px;border:2px dashed var(--border);border-radius:8px;padding:12px;text-align:center;color:var(--muted);font-size:13px}
+.dropzone.over{border-color:var(--accent);background:#f2f6ff}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:4000;display:flex;flex-direction:column}
+.lightbox .lbbar{display:flex;justify-content:space-between;align-items:center;color:#fff;padding:8px 12px;gap:8px}
+.lightbox .lbbody{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:0 12px 12px}
+.lightbox img{max-width:100%;max-height:100%;background:#fff}
+.lightbox iframe{width:100%;height:100%;border:0;background:#fff}
+/* Print dialog */
+.print-dlg{display:flex;gap:16px;height:100%;min-height:0}
+.popts{width:330px;flex:none;overflow:auto}
+.popts fieldset{border:1px solid var(--border);border-radius:8px;margin:0 0 10px;padding:6px 10px 10px}
+.popts legend{font-weight:700;font-size:12px;color:var(--muted);padding:0 4px}
+.popts label{display:flex;gap:6px;align-items:center;margin:5px 0;font-size:13px}
+.popts input[type=number]{width:56px;font:inherit;padding:3px 5px;border:1px solid var(--border);border-radius:5px}
+.popts .multi{padding-left:22px}
+.popts .multi label{justify-content:space-between}
+.popts .auto{font-size:11px;color:var(--accent);margin-left:4px;min-width:70px}
+.hint{font-size:12px;color:var(--muted);line-height:1.4}
+.pprev{flex:1;display:flex;flex-direction:column;min-width:0;background:#e5e8ec;border-radius:8px;padding:10px}
+.pinfo{font-size:13px;margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap}
+.pinfo .warn{color:#b45309;font-weight:600}
+.pgrid{flex:1;min-height:0;overflow:auto;display:grid;gap:6px;align-content:center;justify-content:center}
+.ppage{position:relative;background:#fff;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.ppage svg{position:absolute;overflow:hidden}
+.phdr{position:absolute;display:flex;justify-content:space-between;color:#333;font-family:Helvetica,Arial,sans-serif;white-space:nowrap;overflow:hidden}
+.pftr{position:absolute;color:#666;font-family:Helvetica,Arial,sans-serif;white-space:nowrap}
+#printRoot{display:none}
+#updBar{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#16a34a;color:#fff;border:0;border-radius:10px;padding:12px 20px;font-size:15px;font-weight:600;z-index:6000;box-shadow:0 6px 20px rgba(0,0,0,.25);display:none;cursor:pointer}
+#updBar.show{display:block}
+.htabs{display:flex;gap:0;margin:2px 0 10px;flex-wrap:wrap}
+.htabs button{border-radius:0;margin-left:-1px}
+.htabs button:first-child{border-radius:6px 0 0 6px;margin-left:0}
+.htabs button:last-child{border-radius:0 6px 6px 0}
+.htabs button.on{background:var(--accent);border-color:var(--accent);color:#fff;position:relative;z-index:1}
+.help p{line-height:1.5;margin:6px 0}
+.help .ver{color:var(--muted);font-size:12px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;z-index:5000;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+.help h4{margin:14px 0 4px}
+.help ul{margin:0;padding-left:18px;line-height:1.55}
+.help kbd{background:#f1f4f8;border:1px solid var(--border);border-radius:4px;padding:0 4px;font-size:12px;font-family:inherit}
+@media print{
+  html,body{height:auto!important;overflow:visible!important;background:#fff!important}
+  body.printing #app,body.printing .modal-back,body.printing #toast,body.printing #menu{display:none!important}
+  body.printing #printRoot{display:block}
+  #printRoot .ppage{box-shadow:none;break-after:page;page-break-after:always}
+  #printRoot .ppage:last-child{break-after:auto;page-break-after:auto}
+}
+@media (max-width:700px){.docname{display:none}input[type=range]{width:60px}}
+/* AP-Liste */
+#listView,#ganttView{flex:1;min-height:0;display:none;flex-direction:column;background:#fff}
+body[data-mode="list"] #viewport,body[data-mode="gantt"] #viewport{display:none}
+body[data-mode="list"] #listView,body[data-mode="gantt"] #ganttView{display:flex}
+#listScroll{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
+#ltable{border-collapse:separate;border-spacing:0;font-size:var(--fs);min-width:100%}
+#ltable th{position:sticky;top:0;background:#f6f7f9;z-index:2;text-align:left;font-weight:600;font-size:calc(var(--fs)*.86);color:#4b5563;padding:7px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
+#ltable td{border-bottom:1px solid #eef0f3;padding:1px 4px;white-space:nowrap;height:calc(var(--fs)*2.25)}
+#ltable tr.sum td{font-weight:600;background:#fafbfc}
+#ltable tr.sel td{background:#e8f0ff}
+#ltable input,#ltable select{font:inherit;font-weight:inherit;border:1px solid transparent;background:transparent;padding:3px 5px;border-radius:4px;width:100%;color:inherit;min-width:0}
+#ltable select{width:auto;padding:3px 2px}
+#ltable input:hover,#ltable select:hover{border-color:#d4d8df}
+#ltable input:focus,#ltable select:focus{border-color:var(--accent);background:#fff;outline:none}
+#ltable input:disabled{color:#9ca3af}
+#ltable input.err{border-color:var(--danger);background:#fff1f1}
+#ltable input.late{color:var(--danger);font-weight:700;border-color:#f5b5b5;background:#fff5f5}
+#ltable .num{text-align:right}
+#ltable td.ro{color:#4b5563;padding:1px 9px}
+#ltable td.stale{color:#9ca3af;font-style:italic}
+#ltable td.wrapdesc{max-width:280px;overflow:hidden;text-overflow:ellipsis;color:#4b5563;padding:1px 9px}
+#ltable .durc{display:flex;gap:2px;align-items:center}
+#ltable .durc input{width:calc(var(--fs)*4.2)}
+.tcell{display:flex;align-items:center;gap:1px}
+.ltog{border:0;background:none;padding:0;width:20px;height:20px;font-size:11px;color:#6b7280;cursor:pointer;flex:none;justify-content:center}
+.ltog.sp{visibility:hidden}
+.msym{color:#111;margin:0 2px;flex:none}
+.msym.late{color:var(--danger)}
+#ltable td.grip{cursor:grab;color:#b0b7c3;user-select:none;-webkit-user-select:none;touch-action:none;width:24px;text-align:center;padding:0}
+#ltable td.c-code{color:#6b7280;font-variant-numeric:tabular-nums;padding:1px 6px;cursor:default}
+#ltable tr.drop-before td{box-shadow:inset 0 3px 0 var(--accent)}
+#ltable tr.drop-after td{box-shadow:inset 0 -3px 0 var(--accent)}
+#ltable tr.drop-child td{background:#dbe7ff!important}
+#ltable tr.drag-src td{opacity:.35}
+.row-ghost{position:fixed;left:0;top:0;z-index:1000;pointer-events:none;background:#fff;border:1px solid var(--accent);border-radius:6px;padding:5px 12px;box-shadow:0 6px 20px rgba(0,0,0,.2);font-weight:600;font-size:var(--fs)}
+.lempty{padding:30px;color:var(--muted)}
+/* Gantt */
+#gScroll{flex:1;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
+.g-grid{display:grid;position:relative}
+.g-corner{position:sticky;top:0;left:0;z-index:4;background:#f6f7f9;border-bottom:1px solid var(--border);border-right:1px solid var(--border);display:grid;align-items:end;font-size:calc(var(--fs)*.85);font-weight:600;color:#4b5563}
+.g-corner > div{padding:0 5px 6px;white-space:nowrap;overflow:hidden}
+.g-thead{position:sticky;top:0;z-index:3;background:#f6f7f9;border-bottom:1px solid var(--border)}
+.g-left{position:sticky;left:0;z-index:2;background:#fff;border-right:1px solid var(--border)}
+.g-row{display:grid;align-items:center;font-size:var(--fs);border-bottom:1px solid #f0f2f5;white-space:nowrap;overflow:hidden;cursor:default;box-sizing:border-box}
+.g-row > div{overflow:hidden;text-overflow:ellipsis;padding:0 5px}
+.g-row .gname{display:flex;align-items:center;gap:1px}
+.g-row .gname span.t{overflow:hidden;text-overflow:ellipsis}
+.g-row.sum{font-weight:600}
+.g-row.sel{background:#e8f0ff}
+.g-row .dt{color:#4b5563;font-variant-numeric:tabular-nums}
+.g-chart{position:relative}
+.g-chart svg,.g-thead svg{display:block}
+.g-msg{padding:40px;color:var(--muted);font-size:15px;line-height:1.5}
+.form input[type=date]{display:block;width:100%;margin-top:4px;font-size:15px;padding:6px 8px}
+.form .err{color:var(--danger);font-size:13px;margin-top:6px;font-weight:600}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <div class="grp"><button class="modebtn" id="modeBtn" title="Modus wechseln: WBS, AP-Liste, Gantt"><b id="modeLbl">WBS</b><span class="caret">▾</span></button><small id="docName" class="docname"></small></div>
+    <div class="grp">
+      <button data-act="new" title="Neue WBS">Neu</button>
+      <button data-act="open" title="Datei öffnen (Strg/⌘+O)">Öffnen</button>
+      <button data-act="save" title="Als JSON-Datei speichern (Strg/⌘+S)">Speichern</button>
+    </div>
+    <div class="grp">
+      <button class="icon" data-act="undo" id="bUndo" title="Rückgängig (Strg/⌘+Z)">↶</button>
+      <button class="icon" data-act="redo" id="bRedo" title="Wiederholen (Strg/⌘+Y)">↷</button>
+    </div>
+    <div class="grp" title="Schriftgröße">
+      <button class="icon" data-act="fsDown" title="Schrift kleiner">A−</button>
+      <span class="tb-lbl" id="fsLbl" style="min-width:34px;justify-content:center">13 px</span>
+      <button class="icon" data-act="fsUp" title="Schrift größer">A+</button>
+    </div>
+    <div class="grp" data-modes="list gantt">
+      <button class="primary" id="bPlan" data-act="plan" title="Termine aus Dauern und Vorgängern berechnen">▶ Jetzt planen</button>
+      <label class="tb-lbl" title="Projektstart">Start <input type="date" id="pStart"></label>
+      <select id="pCal" title="Kalender"><option value="work">Mo–Fr</option><option value="cal">alle Tage</option></select>
+    </div>
+    <div class="grp" data-modes="wbs">
+      <button class="icon" data-act="zoomOut" title="Verkleinern (−)">−</button>
+      <button id="zoomLbl" data-act="zoom100" title="Auf 100 % setzen">100%</button>
+      <button class="icon" data-act="zoomIn" title="Vergrößern (+)">+</button>
+      <button data-act="fit" title="Alles einpassen (0)">Einpassen</button>
+    </div>
+    <div class="grp" data-modes="wbs">
+      <label class="tb-lbl" title="Kachelbreite">B <input type="range" id="sW" min="90" max="340" step="5"></label>
+      <label class="tb-lbl" title="Kachelhöhe">H <input type="range" id="sH" min="40" max="180" step="2"></label>
+    </div>
+    <div class="grp" data-modes="list">
+      <button data-act="lAdd" title="Neues AP unter dem markierten (⇧Enter)">+ AP</button>
+      <button data-act="lAddChild" title="Neues Unter-AP (Einfg)">+ Unter-AP</button>
+      <button class="icon" data-act="lOut" title="Ausrücken – eine Ebene höher (⇧Tab)">⇤</button>
+      <button class="icon" data-act="lIn" title="Einrücken – Unter-AP des vorherigen (Tab)">⇥</button>
+      <button class="icon" data-act="lUp" title="Nach oben (Alt+↑)">↑</button>
+      <button class="icon" data-act="lDown" title="Nach unten (Alt+↓)">↓</button>
+      <button class="icon danger" data-act="lDel" title="Löschen (Entf)">🗑</button>
+    </div>
+    <div class="grp" data-modes="gantt">
+      <span class="seg" id="gZoom"><button data-gz="day">Tage</button><button data-gz="week">Wochen</button><button data-gz="month">Monate</button><button data-gz="year">Jahre</button></span>
+      <button data-act="gFit" title="Zoomstufe so wählen, dass alles sichtbar ist">Gesamt</button>
+      <button data-act="gToday" title="Zu heute springen">Heute</button>
+    </div>
+    <div class="grp">
+      <select id="levelSel" title="Ebenen auf-/zuklappen"></select>
+    </div>
+    <div class="grp" data-modes="wbs">
+      <label class="tb-lbl" title="PSP-Nummerierung anzeigen"><input type="checkbox" id="cCodes"> Nummern</label>
+      <label class="tb-lbl" title="Unterste Ebene untereinander statt nebeneinander"><input type="checkbox" id="cCompact"> Kompakt</label>
+    </div>
+    <div class="grp" data-modes="list">
+      <button data-act="lView" title="Spalten auswählen">Ansicht …</button>
+    </div>
+    <div class="grp">
+      <button data-act="print" data-modes="wbs" title="Druckvorschau, Drucken und PDF (Strg/⌘+P)">Drucken / PDF</button>
+      <button class="icon" data-act="help" title="Hilfe">?</button>
+    </div>
+    <span id="status"></span>
+  </div>
+  <div id="viewport">
+    <div id="world"></div>
+    <div id="drophint">WBS-Datei (.json) hier ablegen</div>
+  </div>
+  <div id="listView"><div id="listScroll"><table id="ltable"></table></div></div>
+  <div id="ganttView"><div id="gScroll"></div></div>
+</div>
+<div id="printRoot"></div>
+<div id="toast"></div>
+<button id="updBar" type="button">Neue Version bereit – hier tippen zum Aktualisieren</button>
+<input type="file" id="fileOpen" accept=".json,application/json,text/plain" hidden>
+<input type="file" id="fileAtt" multiple hidden>
+
+<script>
+'use strict';
+/* ================= App-Daten ================= */
+const VERSION = '1.1.0';
+const KONTAKT_URL = 'https://github.com/app-laden';
+/* ================= Grundlagen ================= */
+const $ = s => document.querySelector(s);
+const vp = $('#viewport'), world = $('#world');
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS/.test(navigator.userAgent);
+const MOD = isMac ? '⌘' : 'Strg+';
+const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const isTouchApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const isMobileOS = isTouchApple || /Android/.test(navigator.userAgent);
+const isStandalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const printViaPDF = inFrame || isTouchApple;   // iPad/iPhone: Drucken über PDF und Teilen-Menü
+const LEVEL_COLORS = ['#334155','#2563eb','#059669','#d97706','#7c3aed','#db2777','#0891b2','#65a30d','#b91c1c'];
+const lvlColor = l => LEVEL_COLORS[l % LEVEL_COLORS.length];
+const HG = 22, VG = 46, IND = 28, VGC = 12;
+const FONT = 'Helvetica, Arial, sans-serif';
+const uid = () => 'n' + Math.random().toString(36).slice(2, 9) + (Date.now() % 1e6).toString(36);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+const DEFAULT_LIST_COLS = ['dur','pred','succ','wish','start','end'];
+function defaultSettings(){ return {tileW:170, tileH:72, compact:false, codes:true, fontSize:13, projectStart:todayISO(), calendar:'work', listCols:[...DEFAULT_LIST_COLS], ganttZoom:'week', planSig:null}; }
+const FS = () => clamp(+doc.settings.fontSize || 13, 9, 24);
+const LH = () => Math.round(FS() * 1.23);
+const DAYMS = 86400000;
+function todayISO(){ const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10); }
+const isoToDay = s => Math.round(Date.parse(s + 'T00:00:00Z') / DAYMS);
+const dayToISO = d => new Date(d * DAYMS).toISOString().slice(0, 10);
+const dow = d => new Date(d * DAYMS).getUTCDay();
+const isISO = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v));
+const fmtDate = iso => iso ? new Date(iso + 'T00:00:00Z').toLocaleDateString('de-DE', {timeZone:'UTC', weekday:'short', day:'2-digit', month:'2-digit', year:'2-digit'}) : '';
+const fmtShort = iso => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(2, 4) : '';
+const isMilestone = n => n.dur === 0 && !n.children.length;
+function newNode(title){ return {id:uid(), title: title ?? 'Neues AP', desc:'', link:'', dur:null, durUnit:'d', staff:[], cost:null, sums:false, pred:[], wish:null, ps:null, pe:null, late:false, lcol:false, att:[], collapsed:false, children:[]}; }
+function newDoc(){ return {root:newNode('Projekt'), settings:defaultSettings()}; }
+const DUR_UNITS = {h:['Stunde','Stunden'], d:['Tag','Tage'], w:['Woche','Wochen'], m:['Monat','Monate']};
+const fmtNum = v => Number(v).toLocaleString('de-DE', {maximumFractionDigits:2});
+const fmtDur = n => n.dur == null ? '' : fmtNum(n.dur) + ' ' + (DUR_UNITS[n.durUnit] || DUR_UNITS.d)[n.dur === 1 ? 0 : 1];
+const fmtEUR = v => v == null ? '' : Number(v).toLocaleString('de-DE', {style:'currency', currency:'EUR'});
+function parseNum(s){
+  s = String(s ?? '').replace(/[€\s]/g, '').replace(/EUR/i, '');
+  if (!s) return null;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  const v = parseFloat(s); return isFinite(v) && v >= 0 ? v : null;
+}
+const HOURS = {h:1, d:8, w:40, m:160};   // 1 Tag = 8 Std., 1 Woche = 5 Tage, 1 Monat = 20 Tage
+function aggregate(n){
+  const a = {hours:0, units:new Set(), durCount:0, cost:0, costCount:0, staff:new Map(), count:0};
+  (function w(x){ x.children.forEach(c => {
+    a.count++;
+    if (c.dur != null){ a.hours += c.dur * (HOURS[c.durUnit] || 8); a.units.add(c.durUnit || 'd'); a.durCount++; }
+    if (c.cost != null){ a.cost += c.cost; a.costCount++; }
+    (c.staff || []).forEach(p => { const k = p.toLowerCase(); if (!a.staff.has(k)) a.staff.set(k, p); });
+    w(c);
+  }); })(n);
+  return a;
+}
+function fmtHours(hours, units){
+  const u = units.size === 1 ? [...units][0] : 'd';
+  const v = Math.round(hours / HOURS[u] * 100) / 100;
+  return fmtNum(v) + ' ' + DUR_UNITS[u][v === 1 ? 0 : 1];
+}
+const DUR_SHORT = {h:'Std.', d:'Tg.', w:'Wo.', m:'Mon.'};
+function sumsParts(n){
+  const a = aggregate(n), parts = [];
+  if (a.durCount){ const u = a.units.size === 1 ? [...a.units][0] : 'd'; parts.push(fmtNum(Math.round(a.hours / HOURS[u] * 100) / 100) + ' ' + DUR_SHORT[u]); }
+  if (a.costCount) parts.push(a.cost.toLocaleString('de-DE', {style:'currency', currency:'EUR', maximumFractionDigits: a.cost >= 100 ? 0 : 2}));
+  if (a.staff.size) parts.push(a.staff.size + ' MA');
+  if (!parts.length) parts.push('–');
+  parts[0] = 'Σ ' + parts[0];
+  return parts;
+}
+const sumsText = n => sumsParts(n).join(' · ');
+function sumsLines(n, maxW){
+  mctx.font = 'bold 10px Helvetica, Arial, sans-serif';
+  const fits = t => mctx.measureText(pdfSafe(t)).width <= maxW;
+  const lines = []; let cur = '';
+  for (const p of sumsParts(n)){ const t = cur ? cur + ' · ' + p : p; if (!cur || fits(t)) cur = t; else { lines.push(cur); cur = p; } }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 2);
+}
+function allStaff(){
+  const set = new Map();
+  (function w(n){ (n.staff || []).forEach(p => { const k = p.toLowerCase(); if (!set.has(k)) set.set(k, p); }); n.children.forEach(w); })(doc.root);
+  return [...set.values()].sort((a, b) => a.localeCompare(b, 'de'));
+}
+
+let doc = newDoc();
+const attStore = new Map();          // Anhang-ID -> {name,type,size,data(dataURL)}
+let sel = null;
+let view = {s:1, tx:40, ty:40};
+let undoStack = [], redoStack = [];
+let clip = null;
+let lastLayout = null;
+let fileName = null;
+let dirty = false;
+const idx = {byId:new Map(), parent:new Map(), code:new Map(), level:new Map(), byCode:new Map(), succ:new Map()};
+
+/* ================= Baum-Index ================= */
+function reindex(){
+  idx.byId.clear(); idx.parent.clear(); idx.code.clear(); idx.level.clear(); idx.byCode.clear(); idx.succ.clear();
+  (function walk(n, p, code, lvl){
+    idx.byId.set(n.id, n); idx.parent.set(n.id, p); idx.code.set(n.id, code); idx.level.set(n.id, lvl); if (code) idx.byCode.set(code, n.id);
+    n.children.forEach((c, i) => walk(c, n, code ? code + '.' + (i + 1) : String(i + 1), lvl + 1));
+  })(doc.root, null, '', 0);
+  idx.byId.forEach(n => (n.pred || []).forEach(pid => { if (idx.byId.has(pid)){ if (!idx.succ.has(pid)) idx.succ.set(pid, []); idx.succ.get(pid).push(n.id); } }));
+}
+const codeOf = id => idx.code.get(id) || '0';
+const predIds = n => (n.pred || []).filter(id => idx.byId.has(id));
+const predText = n => predIds(n).map(codeOf).join('; ');
+const succText = n => (idx.succ.get(n.id) || []).map(codeOf).sort((a, b) => a.localeCompare(b, 'de', {numeric:true})).join('; ');
+function parsePreds(text, nodeId){
+  const n = idx.byId.get(nodeId);
+  const parts = String(text || '').split(/[;,\s]+/).map(x => x.trim().replace(/\.$/, '')).filter(Boolean);
+  const ids = [];
+  for (const c of parts){
+    const id = idx.byCode.get(c);
+    if (!id) return {error:`„${c}“ ist keine gültige PSP-Nummer.`};
+    if (id === nodeId) return {error:'Ein AP kann nicht sein eigener Vorgänger sein.'};
+    if (isInSubtree(n, id) || isInSubtree(idx.byId.get(id), nodeId)) return {error:`${c} ist diesem AP über- oder untergeordnet und kann kein Vorgänger sein.`};
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return {ids};
+}
+function remapIds(n){ const map = new Map(); (function w(x){ const o = x.id; x.id = uid(); map.set(o, x.id); x.children.forEach(w); })(n);
+  (function w(x){ x.pred = (x.pred || []).map(p => map.get(p) || p); x.children.forEach(w); })(n); return n; }
+const countDesc = n => n.children.reduce((a, c) => a + 1 + countDesc(c), 0);
+const maxDepth = (n, d = 0) => n.children.length ? Math.max(...n.children.map(c => maxDepth(c, d + 1))) : d;
+function isInSubtree(rootNode, id){ if (rootNode.id === id) return true; return rootNode.children.some(c => isInSubtree(c, id)); }
+function subtreeIds(n, set = new Set()){ set.add(n.id); n.children.forEach(c => subtreeIds(c, set)); return set; }
+const snapshot = (n = doc.root) => JSON.stringify(n, (k, v) => k[0] === '_' ? undefined : v);
+function withNewIds(n){ return remapIds(n); }
+
+/* ================= Undo / Änderungen ================= */
+function mutate(fn){
+  undoStack.push(snapshot()); if (undoStack.length > 150) undoStack.shift();
+  redoStack = [];
+  fn();
+  changed();
+}
+function changed(){ dirty = true; render(); scheduleAutosave(); }
+function undo(){
+  if (!undoStack.length) return;
+  redoStack.push(snapshot()); doc.root = JSON.parse(undoStack.pop()); changed();
+}
+function redo(){
+  if (!redoStack.length) return;
+  undoStack.push(snapshot()); doc.root = JSON.parse(redoStack.pop()); changed();
+}
+
+/* ================= Layout ================= */
+function computeLayout(opts = {}){
+  const {tileW:TW, tileH:TH, compact} = doc.settings;
+  const all = !!opts.all;
+  const items = [], edges = [];
+  const kids = n => (all || !n.collapsed) ? n.children : [];
+  function measure(n){
+    const k = kids(n); k.forEach(measure);
+    if (!k.length){ n._w = TW; n._stack = false; return; }
+    n._stack = compact && k.every(c => kids(c).length === 0);
+    if (n._stack){ n._w = IND + TW; }
+    else { n._kw = k.reduce((a, c) => a + c._w, 0) + HG * (k.length - 1); n._w = Math.max(TW, n._kw); }
+  }
+  function place(n, x, y, lvl){
+    const k = kids(n); let nx;
+    if (!k.length) nx = x;
+    else if (n._stack){
+      nx = x;
+      k.forEach((c, i) => {
+        const cy = y + TH + VGC + i * (VGC + TH);
+        place(c, x + IND, cy, lvl + 1);
+        edges.push([[nx + IND / 2, y + TH], [nx + IND / 2, cy + TH / 2], [x + IND, cy + TH / 2]]);
+      });
+    } else {
+      let cx = x + (n._w - n._kw) / 2; const cy = y + TH + VG; const centers = [];
+      k.forEach(c => { const p = place(c, cx, cy, lvl + 1); centers.push(p + TW / 2); cx += c._w + HG; });
+      nx = (centers[0] + centers[centers.length - 1]) / 2 - TW / 2;
+      const midY = y + TH + VG / 2;
+      centers.forEach(c => edges.push([[nx + TW / 2, y + TH], [nx + TW / 2, midY], [c, midY], [c, cy]]));
+    }
+    items.push({n, x:nx, y, w:TW, h:TH, lvl, hidden: n.children.length > 0 && k.length === 0});
+    return nx;
+  }
+  measure(doc.root); place(doc.root, 0, 0, 0);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  items.forEach(i => { x0 = Math.min(x0, i.x); y0 = Math.min(y0, i.y); x1 = Math.max(x1, i.x + i.w); y1 = Math.max(y1, i.y + i.h); });
+  return {items, edges, bbox:{x:x0, y:y0, w:x1 - x0, h:y1 - y0}};
+}
+
+/* ================= Modul-Schnittstelle ================= */
+let mode = 'wbs';
+const MODULES = {};
+const MODE_LABEL = {wbs:'WBS', list:'AP-Liste', gantt:'Gantt'};
+const curMod = () => MODULES[mode];
+const CK = () => mode === 'wbs' ? 'collapsed' : 'lcol';     // WBS und Liste/Gantt klappen unabhängig voneinander
+function applyFont(){ document.body.style.setProperty('--fs', FS() + 'px'); document.body.style.setProperty('--lh', LH() + 'px'); }
+function render(){
+  reindex();
+  if (sel && !idx.byId.has(sel)) sel = null;
+  applyFont();
+  curMod().render();
+  syncToolbar();
+}
+function select(id){ sel = id; curMod().select(id); }
+function reveal(id){ if (curMod().reveal) curMod().reveal(id); }
+function rename(id){ curMod().rename(id); }
+function focusNew(id){ select(id); reveal(id); rename(id); }
+function setMode(m){
+  if (!MODULES[m]) return;
+  if (drag) cancelDrag();
+  closeMenu();
+  mode = m; document.body.dataset.mode = m;
+  $('#modeLbl').textContent = MODE_LABEL[m];
+  render();
+  if (curMod().mount) curMod().mount();
+  scheduleAutosave();
+}
+function fitIfWbs(){ if (mode === 'wbs') requestAnimationFrame(fit); }
+
+/* ================= WBS-Modul: Darstellung ================= */
+function wbsRender(){
+  const L = computeLayout(); lastLayout = L;
+  const {tileH:TH} = doc.settings;
+  const frag = document.createDocumentFragment();
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.id = 'edges';
+  svg.setAttribute('width', L.bbox.x + L.bbox.w + 60); svg.setAttribute('height', L.bbox.y + L.bbox.h + 60);
+  svg.innerHTML = L.edges.map(e => `<path d="M${e.map(p => p[0] + ' ' + p[1]).join(' L')}" fill="none" stroke="#8a94a6" stroke-width="1.4"/>`).join('');
+  frag.appendChild(svg);
+  for (const it of L.items){
+    const n = it.n, el = document.createElement('div');
+    const code = doc.settings.codes ? idx.code.get(n.id) : '';
+    const hasMeta = n.desc || n.link || n.att.length || n.dur != null || (n.staff && n.staff.length) || n.cost != null;
+    el.className = 'tile' + (n === doc.root ? ' root' : '') + (it.hidden ? ' closed' : '') + (n.id === sel ? ' selected' : '') + (hasMeta || n.children.length ? ' with-foot' : '');
+    el.dataset.id = n.id;
+    const showSums = n.sums && n.children.length > 0;
+    const avail = TH - 13 - (code ? 12 : 0) - (hasMeta || n.children.length ? 11 : 0) - (showSums ? 15 : 0);
+    el.style.cssText = `left:${it.x}px;top:${it.y}px;width:${it.w}px;height:${it.h}px;--lc:${lvlColor(it.lvl)};--lines:${Math.max(1, Math.floor(avail / LH()))}`;
+    let meta = '';
+    if (n.desc) meta += '<span title="Beschreibung vorhanden">≡</span>';
+    if (n.link) meta += '<span title="Link vorhanden">🔗</span>';
+    if (n.att.length) meta += `<span title="${n.att.length} Anhang/Anhänge">📎${n.att.length > 1 ? n.att.length : ''}</span>`;
+    if (n.dur != null) meta += `<span title="Dauer: ${esc(fmtDur(n))}">⏱</span>`;
+    if (n.staff && n.staff.length) meta += `<span title="Mitarbeiter: ${esc(n.staff.join(', '))}">👤${n.staff.length > 1 ? n.staff.length : ''}</span>`;
+    if (n.cost != null) meta += `<span title="Externe Kosten: ${esc(fmtEUR(n.cost))}">€</span>`;
+    if (isMilestone(n)) meta += `<span title="Meilenstein${n.ps ? ': ' + fmtDate(n.ps) : ''}" style="color:${n.late ? '#dc2626' : 'inherit'}">◆</span>`;
+    el.innerHTML =
+      (code ? `<div class="code">${esc(code)}</div>` : '') +
+      `<div class="title"><span>${esc(n.title)}</span></div>` +
+      (showSums ? `<div class="sums" title="Summe aller Unter-AP">${esc(sumsText(n))}</div>` : '') +
+      (meta ? `<div class="meta">${meta}</div>` : '') +
+      (n.children.length ? `<button class="tog" title="${it.hidden ? 'Aufklappen' : 'Zuklappen'}">${it.hidden ? '▸ ' + countDesc(n) : '▾'}</button>` : '') +
+      `<div class="add add-l" title="AP links daneben einfügen"><span>+</span></div>` +
+      `<div class="add add-r" title="AP rechts daneben einfügen"><span>+</span></div>` +
+      `<div class="add add-b" title="Unter-AP anlegen"><span>+</span></div>`;
+    el.title = n.title + [n.dur != null ? 'Dauer: ' + fmtDur(n) : '', n.staff && n.staff.length ? 'Mitarbeiter: ' + n.staff.join(', ') : '', n.cost != null ? 'Externe Kosten: ' + fmtEUR(n.cost) : ''].filter(Boolean).map(x => '\n' + x).join('') + (n.desc ? '\n\n' + n.desc.slice(0, 300) : '');
+    frag.appendChild(el);
+  }
+  world.replaceChildren(frag);
+}
+const tileEl = id => world.querySelector(`.tile[data-id="${id}"]`);
+function applyView(){
+  world.style.transform = `translate(${view.tx}px,${view.ty}px) scale(${view.s})`;
+  $('#zoomLbl').textContent = Math.round(view.s * 100) + '%';
+}
+function setZoom(ns, cx, cy){
+  const r = vp.getBoundingClientRect();
+  if (cx == null){ cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+  const px = cx - r.left, py = cy - r.top;
+  ns = clamp(ns, 0.08, 4);
+  const wx = (px - view.tx) / view.s, wy = (py - view.ty) / view.s;
+  view.s = ns; view.tx = px - wx * ns; view.ty = py - wy * ns; applyView();
+}
+function fit(){
+  if (!lastLayout) return;
+  const b = lastLayout.bbox, r = vp.getBoundingClientRect(), pad = 50;
+  const s = clamp(Math.min((r.width - 2 * pad) / b.w, (r.height - 2 * pad) / b.h), 0.08, 1.4);
+  view.s = s; view.tx = (r.width - b.w * s) / 2 - b.x * s;
+  view.ty = Math.max(pad, (r.height - b.h * s) / 2) - b.y * s; applyView();
+}
+function ensureVisible(id){
+  const it = lastLayout && lastLayout.items.find(i => i.n.id === id); if (!it) return;
+  const r = vp.getBoundingClientRect(), pad = 50;
+  const sx = it.x * view.s + view.tx, sy = it.y * view.s + view.ty, sw = it.w * view.s, sh = it.h * view.s;
+  let dx = 0, dy = 0;
+  if (sx < pad) dx = pad - sx; else if (sx + sw > r.width - pad) dx = r.width - pad - (sx + sw);
+  if (sy < pad) dy = pad - sy; else if (sy + sh > r.height - pad) dy = r.height - pad - (sy + sh);
+  if (dx || dy){ view.tx += dx; view.ty += dy; applyView(); }
+}
+function wbsSelect(id){
+  world.querySelectorAll('.tile.selected').forEach(t => t.classList.remove('selected'));
+  if (id){ const t = tileEl(id); if (t) t.classList.add('selected'); }
+}
+function syncToolbar(){
+  $('#sW').value = doc.settings.tileW; $('#sH').value = doc.settings.tileH;
+  $('#cCodes').checked = doc.settings.codes; $('#cCompact').checked = doc.settings.compact;
+  $('#bUndo').disabled = !undoStack.length; $('#bRedo').disabled = !redoStack.length;
+  $('#fsLbl').textContent = FS() + ' px';
+  $('#pStart').value = doc.settings.projectStart || ''; $('#pCal').value = doc.settings.calendar || 'work';
+  const stale = isPlanStale();
+  $('#bPlan').classList.toggle('stale', stale);
+  $('#bPlan').textContent = mode === 'gantt' ? (stale ? '▶ Neu planen' : '↻ Neu planen') : '▶ Jetzt planen';
+  $('#bPlan').title = stale ? 'Daten wurden seit der letzten Planung geändert – Termine neu berechnen' : 'Termine aus Dauern und Vorgängern berechnen';
+  document.querySelectorAll('#gZoom button').forEach(b => b.classList.toggle('on', b.dataset.gz === (doc.settings.ganttZoom || 'week')));
+  const ls = $('#levelSel'), d = maxDepth(doc.root);
+  let o = '<option value="">Ebenen …</option>';
+  for (let i = 1; i <= d; i++) o += `<option value="${i}">bis Ebene ${i} zeigen</option>`;
+  o += '<option value="all">Alles aufklappen</option>';
+  ls.innerHTML = o; ls.value = '';
+  $('#docName').textContent = (doc.root.title || 'Ohne Titel');
+  $('#status').textContent = (mode !== 'wbs' && stale ? 'Planung nicht aktuell · ' : '') + (dirty ? 'nicht als Datei gespeichert' : (fileName ? 'gespeichert' : ''));
+  document.title = (doc.root.title || 'WBS') + ' – simplewbs';
+}
+
+/* ================= Aktionen ================= */
+function addChild(id){
+  const n = idx.byId.get(id); if (!n) return;
+  const c = newNode();
+  mutate(() => { n.children.push(c); n[CK()] = false; });
+  focusNew(c.id);
+}
+function addSibling(id, side){
+  if (id === doc.root.id) return addChild(id);
+  const n = idx.byId.get(id), p = idx.parent.get(id); if (!n || !p) return;
+  const c = newNode();
+  mutate(() => { const i = p.children.indexOf(n); p.children.splice(side === 'before' ? i : i + 1, 0, c); });
+  focusNew(c.id);
+}
+function toggle(id){
+  const n = idx.byId.get(id); if (!n || !n.children.length) return;
+  const k = CK();
+  mutate(() => { n[k] = !n[k]; });
+  select(id);
+}
+function toggleSums(id){ const n = idx.byId.get(id); if (!n) return; mutate(() => { n.sums = !n.sums; }); select(id); }
+function setAllSums(on){ mutate(() => { (function w(x){ if (x.children.length) x.sums = on; x.children.forEach(w); })(doc.root); }); }
+function expandBranch(id){
+  const n = idx.byId.get(id); if (!n) return;
+  const k = CK();
+  mutate(() => { (function w(x){ x[k] = false; x.children.forEach(w); })(n); });
+}
+function setLevel(k){
+  const ck = CK();
+  mutate(() => { (function w(x, l){ if (x.children.length) x[ck] = l >= k; x.children.forEach(c => w(c, l + 1)); })(doc.root, 0); });
+  fitIfWbs();
+}
+function copyNode(id, silent){
+  const n = idx.byId.get(id); if (!n) return;
+  clip = {data: JSON.parse(snapshot(n)), title: n.title, count: countDesc(n) + 1, keepIds:false};
+  if (!silent) toast(`„${n.title}“ kopiert` + (clip.count > 1 ? ` (${clip.count} AP)` : ''));
+}
+function cutNode(id){
+  if (id === doc.root.id){ toast('Das oberste AP kann nicht ausgeschnitten werden'); return; }
+  copyNode(id, true); clip.keepIds = true;
+  const n = idx.byId.get(id), p = idx.parent.get(id), i = p.children.indexOf(n);
+  mutate(() => p.children.splice(i, 1));
+  select(p.id);
+  toast(`„${clip.title}“ ausgeschnitten – mit „Einfügen“ wieder einsetzen`);
+}
+async function pasteNode(id){
+  if (!clip){ toast('Zwischenablage ist leer'); return; }
+  const t = idx.byId.get(id); if (!t) return;
+  let where = 'child';
+  if (id !== doc.root.id){
+    where = await modal({title:'Einfügen',
+      body:`<p>„${esc(clip.title)}“${clip.count > 1 ? ` mit ${clip.count - 1} Unter-AP` : ''} einfügen –<br>parallel zu „${esc(t.title)}“ oder als Unter-AP davon?</p>`,
+      buttons:[{label:'Abbrechen', value:null}, {label:'Als Unter-AP', value:'child'}, {label: mode === 'wbs' ? 'Parallel (rechts daneben)' : 'Parallel (darunter)', value:'after', primary:true}]});
+    if (!where) return;
+  }
+  const raw = JSON.parse(JSON.stringify(clip.data));
+  const c = (clip.keepIds && !idx.byId.has(raw.id)) ? raw : withNewIds(raw);
+  clip.keepIds = false;
+  const tt = idx.byId.get(id); if (!tt) return;
+  mutate(() => {
+    if (where === 'child'){ tt.children.push(c); tt[CK()] = false; }
+    else { const p = idx.parent.get(id); p.children.splice(p.children.indexOf(tt) + 1, 0, c); }
+  });
+  select(c.id); reveal(c.id);
+}
+async function deleteNode(id){
+  if (id === doc.root.id){ toast('Das oberste AP kann nicht gelöscht werden'); return; }
+  const n = idx.byId.get(id); if (!n) return;
+  const cnt = countDesc(n);
+  if (cnt){
+    const ok = await modal({title:'Arbeitspaket löschen', body:`<p>„${esc(n.title)}“ mit <b>${cnt}</b> Unter-AP löschen?</p><p class="hint">Mit „Rückgängig“ lässt sich das wiederherstellen.</p>`,
+      buttons:[{label:'Abbrechen', value:false}, {label:'Löschen', value:true, danger:true}]});
+    if (!ok) return;
+  }
+  const p = idx.parent.get(id), i = p.children.indexOf(n);
+  mutate(() => p.children.splice(i, 1));
+  const next = p.children[i] || p.children[i - 1] || p;
+  select(next.id);
+}
+function moveNode(id, targetId, zone){
+  const n = idx.byId.get(id), p = idx.parent.get(id), t = idx.byId.get(targetId);
+  if (!n || !p || !t || isInSubtree(n, targetId)) return;
+  if (zone !== 'child' && targetId === doc.root.id) zone = 'child';
+  mutate(() => {
+    p.children.splice(p.children.indexOf(n), 1);
+    if (zone === 'child'){ t.children.push(n); t[CK()] = false; }
+    else { const tp = idx.parent.get(targetId); let i = tp.children.indexOf(t); if (zone === 'after') i++; tp.children.splice(i, 0, n); }
+  });
+  select(id); reveal(id);
+}
+function indentNode(id){
+  const n = idx.byId.get(id), p = idx.parent.get(id); if (!n || !p) return;
+  const i = p.children.indexOf(n);
+  if (i <= 0){ toast('Kein vorheriges AP auf gleicher Ebene – Einrücken nicht möglich'); return; }
+  const prev = p.children[i - 1];
+  mutate(() => { p.children.splice(i, 1); prev.children.push(n); prev[CK()] = false; });
+  select(id); reveal(id);
+}
+function outdentNode(id){
+  const n = idx.byId.get(id), p = idx.parent.get(id); if (!n || !p) return;
+  const gp = idx.parent.get(p.id);
+  if (!gp){ toast('Das AP ist bereits auf der obersten Ebene'); return; }
+  mutate(() => { p.children.splice(p.children.indexOf(n), 1); gp.children.splice(gp.children.indexOf(p) + 1, 0, n); });
+  select(id); reveal(id);
+}
+function moveStep(id, dir){
+  const n = idx.byId.get(id), p = idx.parent.get(id); if (!n || !p) return;
+  const i = p.children.indexOf(n), j = i + dir;
+  if (j < 0 || j >= p.children.length) return;
+  mutate(() => { p.children.splice(i, 1); p.children.splice(j, 0, n); });
+  select(id); reveal(id);
+}
+function inlineEdit(id){
+  const t = tileEl(id), n = idx.byId.get(id); if (!t || !n) return;
+  const ta = document.createElement('textarea');
+  ta.className = 'inline-edit'; ta.value = n.title; t.appendChild(ta);
+  ta.focus(); ta.select();
+  let done = false;
+  const finish = (ok, then) => {
+    if (done) return; done = true;
+    const v = ta.value.replace(/\s+/g, ' ').trim(); ta.remove();
+    if (ok && v && v !== n.title) mutate(() => { n.title = v; });
+    if (then) then();
+  };
+  ta.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape'){ e.preventDefault(); finish(false); }
+    else if (e.key === 'Tab'){ e.preventDefault(); finish(true, () => e.shiftKey ? addChild(id) : addSibling(id, 'after')); }
+  });
+  ta.addEventListener('pointerdown', e => e.stopPropagation());
+  ta.addEventListener('blur', () => finish(true));
+}
+
+/* ================= Zeiger: Pan, Zoom, Drag & Drop, Doppeltipp ================= */
+const pointers = new Map();
+let press = null, pan = null, pinch = null, drag = null, gs = null;
+let lastTap = {id:null, t:0}, menuOpenedAt = 0, renameT = null;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+vp.addEventListener('pointerdown', e => {
+  clearTimeout(renameT);
+  if (e.target.closest('.add,.tog,.inline-edit')) return;
+  closeMenu();
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pointers.size === 2){
+    if (press){ clearTimeout(press.timer); press = null; }
+    if (drag) cancelDrag();
+    pan = null; vp.classList.remove('panning');
+    const [a, b] = [...pointers.values()], r = vp.getBoundingClientRect();
+    const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top;
+    pinch = {d: dist(a, b) || 1, s: view.s, wx: (cx - view.tx) / view.s, wy: (cy - view.ty) / view.s};
+    return;
+  }
+  if (pointers.size > 2) return;
+  const tile = e.target.closest('.tile');
+  if (tile){
+    const id = tile.dataset.id;
+    if (e.button === 2){ select(id); return; }
+    if (e.button !== 0) return;
+    press = {id, x:e.clientX, y:e.clientY, pid:e.pointerId, wasSel: sel === id};
+    if (e.pointerType !== 'mouse'){
+      press.timer = setTimeout(() => {
+        if (!press) return; const p = press; press = null;
+        select(p.id); openTileMenu(p.id, p.x, p.y); menuOpenedAt = Date.now();
+      }, 550);
+    }
+  } else if (e.button === 0 || e.button === 1){
+    pan = {x:e.clientX, y:e.clientY, tx:view.tx, ty:view.ty, moved:false, pid:e.pointerId};
+    vp.classList.add('panning');
+  }
+});
+window.addEventListener('pointermove', e => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pinch){
+    if (pointers.size < 2) return;
+    const [a, b] = [...pointers.values()], r = vp.getBoundingClientRect();
+    const ns = clamp(pinch.s * dist(a, b) / pinch.d, 0.08, 4);
+    const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top;
+    view.s = ns; view.tx = cx - pinch.wx * ns; view.ty = cy - pinch.wy * ns; applyView();
+    return;
+  }
+  if (drag && e.pointerId === drag.pid){ moveDrag(e.clientX, e.clientY); return; }
+  if (press && e.pointerId === press.pid){
+    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6){
+      clearTimeout(press.timer);
+      const p = press; press = null;
+      if (p.id === doc.root.id){ pan = {x:p.x, y:p.y, tx:view.tx, ty:view.ty, moved:true, pid:p.pid}; vp.classList.add('panning'); }
+      else startDrag(p, e.clientX, e.clientY);
+    }
+  }
+  if (pan && e.pointerId === pan.pid){
+    const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) pan.moved = true;
+    view.tx = pan.tx + dx; view.ty = pan.ty + dy; applyView();
+  }
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if (pinch){ if (pointers.size < 2) pinch = null; return; }
+  if (drag && e.pointerId === drag.pid){ if (e.type === 'pointercancel') cancelDrag(); else finishDrag(); return; }
+  if (press && e.pointerId === press.pid){
+    clearTimeout(press.timer);
+    const p = press; press = null;
+    const now = Date.now();
+    if (lastTap.id === p.id && now - lastTap.t < 420){ clearTimeout(renameT); lastTap = {id:null, t:0}; select(p.id); openEditor(p.id); }
+    else {
+      lastTap = {id:p.id, t:now}; select(p.id);
+      if (p.wasSel) renameT = setTimeout(() => { if (sel === p.id && !modals.length) inlineEdit(p.id); }, 430);
+    }
+  }
+  if (pan && e.pointerId === pan.pid){
+    if (!pan.moved) select(null);
+    pan = null; vp.classList.remove('panning');
+  }
+}
+window.addEventListener('pointerup', endPointer);
+window.addEventListener('pointercancel', endPointer);
+
+function startDrag(p, x, y){
+  const src = tileEl(p.id); if (!src) return;
+  const n = idx.byId.get(p.id);
+  const r = src.getBoundingClientRect();
+  const ghost = src.cloneNode(true);
+  ghost.classList.add('ghost'); ghost.classList.remove('selected');
+  ghost.querySelectorAll('.add').forEach(a => a.remove());
+  const cnt = countDesc(n);
+  if (cnt){ const b = document.createElement('div'); b.className = 'badge'; b.textContent = '+' + cnt; ghost.appendChild(b); }
+  document.body.appendChild(ghost);
+  const ids = subtreeIds(n);
+  ids.forEach(id => { const t = tileEl(id); if (t) t.classList.add('drag-src'); });
+  drag = {id:p.id, pid:p.pid, ghost, ids, offX:(p.x - r.left) / view.s, offY:(p.y - r.top) / view.s, lx:x, ly:y, target:null, zone:null};
+  vp.classList.add('dragging');
+  select(p.id);
+  moveDrag(x, y);
+  drag.raf = requestAnimationFrame(dragLoop);
+}
+function moveDrag(x, y){
+  drag.lx = x; drag.ly = y;
+  drag.ghost.style.transform = `translate(${x - drag.offX * view.s}px,${y - drag.offY * view.s}px) scale(${view.s})`;
+  updateDropTarget();
+}
+function clearDropMarks(){ world.querySelectorAll('.drop-child,.drop-before,.drop-after').forEach(t => t.classList.remove('drop-child', 'drop-before', 'drop-after')); }
+function updateDropTarget(){
+  clearDropMarks(); drag.target = null;
+  const els = document.elementsFromPoint(drag.lx, drag.ly);
+  const t = els.find(el => el.classList && el.classList.contains('tile') && !el.classList.contains('ghost'));
+  if (!t || drag.ids.has(t.dataset.id)) return;
+  const r = t.getBoundingClientRect(), fx = (drag.lx - r.left) / r.width;
+  let zone = fx < 0.25 ? 'before' : fx > 0.75 ? 'after' : 'child';
+  if (t.dataset.id === doc.root.id) zone = 'child';
+  t.classList.add('drop-' + zone); drag.target = t.dataset.id; drag.zone = zone;
+}
+function dragLoop(){
+  if (!drag) return;
+  const r = vp.getBoundingClientRect(), edge = 45, sp = 14;
+  let dx = 0, dy = 0;
+  if (drag.lx < r.left + edge) dx = sp; else if (drag.lx > r.right - edge) dx = -sp;
+  if (drag.ly < r.top + edge) dy = sp; else if (drag.ly > r.bottom - edge) dy = -sp;
+  if (dx || dy){ view.tx += dx; view.ty += dy; applyView(); updateDropTarget(); }
+  drag.raf = requestAnimationFrame(dragLoop);
+}
+function endDragVisuals(){
+  cancelAnimationFrame(drag.raf); drag.ghost.remove(); clearDropMarks();
+  world.querySelectorAll('.drag-src').forEach(t => t.classList.remove('drag-src'));
+  vp.classList.remove('dragging');
+}
+function finishDrag(){ const d = drag; endDragVisuals(); drag = null; if (d.target) moveNode(d.id, d.target, d.zone); }
+function cancelDrag(){ if (!drag) return; endDragVisuals(); drag = null; }
+
+world.addEventListener('click', e => {
+  const a = e.target.closest('.add');
+  if (a){ const id = a.closest('.tile').dataset.id;
+    if (a.classList.contains('add-b')) addChild(id); else addSibling(id, a.classList.contains('add-l') ? 'before' : 'after'); return; }
+  const tg = e.target.closest('.tog');
+  if (tg) toggle(tg.closest('.tile').dataset.id);
+});
+vp.addEventListener('wheel', e => {
+  e.preventDefault();
+  const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+  if (e.ctrlKey || e.metaKey) setZoom(view.s * Math.exp(-e.deltaY * k * 0.008), e.clientX, e.clientY);
+  else { view.tx -= (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * k; view.ty -= (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * k; applyView(); }
+}, {passive:false});
+// Safari (macOS) Trackpad-Pinch
+vp.addEventListener('gesturestart', e => { e.preventDefault(); if (pointers.size) return; gs = {s:view.s}; });
+vp.addEventListener('gesturechange', e => { e.preventDefault(); if (gs) setZoom(gs.s * e.scale, e.clientX, e.clientY); });
+vp.addEventListener('gestureend', e => { e.preventDefault(); gs = null; });
+vp.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (Date.now() - menuOpenedAt < 800) return;
+  const t = e.target.closest('.tile');
+  if (t){ select(t.dataset.id); openTileMenu(t.dataset.id, e.clientX, e.clientY); }
+  else openBgMenu(e.clientX, e.clientY);
+});
+window.addEventListener('resize', () => applyView());
+
+/* ================= Kontextmenü ================= */
+function showMenu(items, x, y){
+  closeMenu();
+  const m = document.createElement('div'); m.id = 'menu';
+  items.forEach(it => {
+    if (it === '-'){ const s = document.createElement('div'); s.className = 'sep'; m.appendChild(s); return; }
+    const [label, key, fn, disabled, cls] = it;
+    const d = document.createElement('div');
+    d.className = 'mi' + (disabled ? ' dis' : '') + (cls ? ' ' + cls : '');
+    d.innerHTML = `<span>${esc(label)}</span><kbd>${esc(key || '')}</kbd>`;
+    d.addEventListener('click', () => { closeMenu(); fn(); });
+    m.appendChild(d);
+  });
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = clamp(x + 4, 4, innerWidth - r.width - 4) + 'px';
+  m.style.top = clamp(y + 4, 4, innerHeight - r.height - 4) + 'px';
+}
+function closeMenu(){ const m = $('#menu'); if (m) m.remove(); }
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#menu')) closeMenu(); }, true);
+function openTileMenu(id, x, y){
+  const n = idx.byId.get(id); if (!n) return;
+  const isRoot = id === doc.root.id, hasKids = n.children.length > 0, w = mode === 'wbs', k = CK();
+  showMenu([
+    ['Eigenschaften …', 'Doppelklick', () => openEditor(id)],
+    ['Umbenennen', 'F2', () => rename(id)],
+    '-',
+    ['Unter-AP anlegen', w ? 'Tab' : 'Einfg', () => addChild(id)],
+    [w ? 'AP links daneben anlegen' : 'AP darüber anlegen', '', () => addSibling(id, 'before'), isRoot],
+    [w ? 'AP rechts daneben anlegen' : 'AP darunter anlegen', '⇧Enter', () => addSibling(id, 'after'), isRoot],
+    ...(w ? [] : [['Einrücken (Unter-AP des vorherigen)', 'Tab', () => indentNode(id), isRoot], ['Ausrücken (eine Ebene höher)', '⇧Tab', () => outdentNode(id), isRoot]]),
+    '-',
+    ['Ausschneiden', MOD + 'X', () => cutNode(id), isRoot],
+    ['Kopieren', MOD + 'C', () => copyNode(id)],
+    ['Einfügen …', MOD + 'V', () => pasteNode(id), !clip],
+    '-',
+    [hasKids && n[k] ? 'Unter-AP aufklappen' : 'Unter-AP zuklappen', 'Leertaste', () => toggle(id), !hasKids],
+    ['Ganzen Zweig aufklappen', '', () => expandBranch(id), !hasKids],
+    ...(w ? [[n.sums ? 'Summen ausblenden' : 'Summen der Unter-AP anzeigen', 'Σ', () => toggleSums(id), !hasKids]] : []),
+    '-',
+    ['Löschen', 'Entf', () => deleteNode(id), isRoot, 'danger'],
+  ], x, y);
+}
+function openBgMenu(x, y){
+  if (mode !== 'wbs'){ showMenu([['Alles aufklappen', '', () => setLevel(Infinity)], ['Nur oberste Ebene zeigen', '', () => setLevel(1)], '-', ['Jetzt planen', '', () => runPlan()]], x, y); return; }
+  showMenu([
+    ['Alles einpassen', '0', fit],
+    ['Alles aufklappen', '', () => setLevel(Infinity)],
+    ['Nur oberste Ebene zeigen', '', () => setLevel(1)],
+    ['Summen bei allen übergeordneten AP zeigen', '', () => setAllSums(true)],
+    ['Summen überall ausblenden', '', () => setAllSums(false)],
+    '-',
+    ['Drucken / PDF …', MOD + 'P', openPrint],
+  ], x, y);
+}
+
+/* ================= Dialoge ================= */
+const modals = [];
+function modal({title, body, buttons = [], size = '', closeOnBack = false}){
+  return new Promise(resolve => {
+    const back = document.createElement('div'); back.className = 'modal-back';
+    const box = document.createElement('div'); box.className = 'modal ' + size;
+    box.innerHTML = `<h3><span>${esc(title)}</span><button class="x" title="Schließen">×</button></h3><div class="mbody"></div><div class="mfoot"></div>`;
+    const mb = box.querySelector('.mbody');
+    if (typeof body === 'string') mb.innerHTML = body; else if (body) mb.appendChild(body);
+    const close = v => { const i = modals.indexOf(close); if (i >= 0) modals.splice(i, 1); back.remove(); resolve(v); };
+    box.querySelector('.x').onclick = () => close(null);
+    const foot = box.querySelector('.mfoot');
+    buttons.forEach(b => {
+      const el = document.createElement('button');
+      el.textContent = b.label; if (b.primary) el.className = 'primary'; if (b.danger) el.className = 'danger';
+      el.onclick = () => { if (b.action) b.action(el, close); else close(b.value); };
+      foot.appendChild(el);
+    });
+    if (!buttons.length) foot.remove();
+    back.appendChild(box);
+    back.addEventListener('pointerdown', e => { if (closeOnBack && e.target === back) close(null); });
+    document.body.appendChild(back);
+    modals.push(close);
+    const first = box.querySelector('input[type=text],textarea') || box.querySelector('.mfoot button.primary, .mfoot button.danger');
+    if (first) setTimeout(() => first.focus(), 30);
+  });
+}
+let toastT;
+function toast(msg, ms = 2600){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+
+/* ================= Eigenschaften-Dialog ================= */
+const fmtSize = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+function dataURLtoBlob(d){
+  const [h, b64] = d.split(','); const mime = (h.match(/data:([^;]*)/) || [])[1] || 'application/octet-stream';
+  const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Blob([u], {type:mime});
+}
+function readFileAsDataURL(f){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(f); }); }
+function normLink(v){ v = (v || '').trim(); if (v && !/^[a-z][a-z0-9+.-]*:/i.test(v)) v = 'https://' + v; return v; }
+
+function sumBoxHTML(n){
+  const a = aggregate(n);
+  const ownH = n.dur != null ? n.dur * (HOURS[n.durUnit] || 8) : 0;
+  const units = new Set(a.units); if (n.dur != null) units.add(n.durUnit || 'd');
+  const staff = new Map(a.staff); (n.staff || []).forEach(p => { const k = p.toLowerCase(); if (!staff.has(k)) staff.set(k, p); });
+  const row = (l, v) => `<tr><td>${l}</td><td>${v}</td></tr>`;
+  const durSub = a.durCount ? fmtHours(a.hours, a.units) + ` <span class="hint">(${a.durCount} von ${a.count} AP mit Angabe)</span>` : '–';
+  const durAll = (a.durCount || n.dur != null) ? fmtHours(a.hours + ownH, units) : '–';
+  const costSub = a.costCount ? fmtEUR(a.cost) + ` <span class="hint">(${a.costCount} von ${a.count} AP)</span>` : '–';
+  const costAll = (a.costCount || n.cost != null) ? fmtEUR(a.cost + (n.cost || 0)) : '–';
+  const mixed = units.size > 1;
+  return `<div class="sumbox">
+    <label class="chk"><input type="checkbox" id="fSums"${n.sums ? ' checked' : ''}> Σ Summen der Unter-AP auf der Kachel anzeigen</label>
+    <table>
+      ${row('Unter-AP (alle Ebenen)', a.count)}
+      ${row('Dauer der Unter-AP', durSub)}
+      ${row('Dauer inkl. dieses AP', durAll)}
+      ${row('Ext. Kosten der Unter-AP', costSub)}
+      ${row('Ext. Kosten inkl. dieses AP', costAll)}
+      ${row('Mitarbeiter (alle)', staff.size ? esc([...staff.values()].sort((x, y) => x.localeCompare(y, 'de')).join(', ')) : '–')}
+    </table>
+    <div class="hint" style="margin-top:4px">Die Dauer ist die Summe aller Aufwände, nicht die Projektlaufzeit.${mixed ? ' Gemischte Einheiten werden in Tage umgerechnet (1 Tag = 8 Std., 1 Woche = 5 Tage, 1 Monat = 20 Tage).' : ''} Berechnet aus den gespeicherten Werten.</div>
+  </div>`;
+}
+function openEditor(id){
+  const n = idx.byId.get(id); if (!n) return;
+  const tmp = {att:[...n.att]};
+  const code = idx.code.get(id), lvl = idx.level.get(id), cnt = countDesc(n);
+  const body = document.createElement('div'); body.className = 'form';
+  body.innerHTML = `
+    <div class="info">${code ? 'PSP-Code <b>' + esc(code) + '</b> · ' : ''}Ebene ${lvl}${cnt ? ' · ' + cnt + ' Unter-AP' : ''}</div>
+    <label>Bezeichnung<input type="text" id="fTitle"></label>
+    <label>Beschreibung<textarea id="fDesc" rows="6" placeholder="Inhalt, Ergebnis, Verantwortliche, Termine …"></textarea></label>
+    <div class="cols2">
+      <label>Dauer<div class="inrow"><input type="text" inputmode="decimal" id="fDur" placeholder="z. B. 5" style="width:90px"><select id="fDurUnit">${Object.entries(DUR_UNITS).map(([k, v]) => `<option value="${k}">${v[1]}</option>`).join('')}</select></div></label>
+      <label>Externe Kosten<div class="inrow"><input type="text" inputmode="decimal" id="fCost" placeholder="0,00" style="width:130px;text-align:right"><span>€</span></div></label>
+    </div>
+    <div class="cols2">
+      <label style="flex:1;min-width:180px">Vorgänger (PSP-Nr.)<input type="text" id="fPred" placeholder="z. B. 1.2; 3"></label>
+      <label style="flex:1;min-width:180px">Wunschtermin <span style="font-weight:400">(nur Meilenstein, Dauer 0)</span><input type="date" id="fWish"></label>
+    </div>
+    <div class="info" id="fPlanInfo"></div>
+    <div class="err" id="fErr"></div>
+    <label>Mitarbeiter</label>
+    <div class="staff-box" id="fStaffBox"><span id="fStaff"></span><input type="text" id="fStaffIn" placeholder="Name eingeben, Enter …" autocomplete="off" list="fStaffList"><datalist id="fStaffList"></datalist></div>
+    <div class="staff-known" id="fKnown"></div>
+    ${n.children.length ? sumBoxHTML(n) : ''}
+    <label>Link<div class="inrow"><input type="url" id="fLink" placeholder="https://…"><a class="btn" id="fOpen" target="_blank" rel="noopener">Öffnen ↗</a></div></label>
+    <label>Anhänge</label>
+    <div class="att-list" id="fAtt"></div>
+    <div class="dropzone" id="fDrop">PDF, Bild oder andere Datei hierher ziehen oder <button type="button" id="fAdd">Datei anhängen …</button></div>`;
+  const $b = s => body.querySelector(s);
+  $b('#fTitle').value = n.title; $b('#fDesc').value = n.desc; $b('#fLink').value = n.link;
+  $b('#fDur').value = n.dur == null ? '' : String(n.dur).replace('.', ',');
+  $b('#fDurUnit').value = n.durUnit || 'd';
+  $b('#fPred').value = predText(n);
+  $b('#fWish').value = n.wish || '';
+  const updMs = () => { const ms = parseNum($b('#fDur').value) === 0 && !n.children.length; $b('#fWish').disabled = !ms; $b('#fWish').style.opacity = ms ? 1 : .45; };
+  $b('#fDur').addEventListener('input', updMs); updMs();
+  $b('#fPlanInfo').innerHTML = [succText(n) ? 'Nachfolger: <b>' + esc(succText(n)) + '</b>' : '',
+    n.ps ? 'Geplant: <b>' + esc(fmtDate(n.ps)) + (n.pe && n.pe !== n.ps ? ' – ' + esc(fmtDate(n.pe)) : '') + '</b>' : '',
+    n.late ? '<span style="color:#dc2626;font-weight:700">Wunschtermin nicht haltbar</span>' : '',
+    n.children.length ? 'Termine ergeben sich aus den Unter-AP' : ''].filter(Boolean).join(' · ');
+  $b('#fCost').value = n.cost == null ? '' : n.cost.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2});
+  $b('#fCost').addEventListener('blur', e => { const v = parseNum(e.target.value); e.target.value = v == null ? '' : v.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2}); });
+  tmp.staff = [...(n.staff || [])];
+  const known = allStaff();
+  function renderStaff(){
+    $b('#fStaff').innerHTML = tmp.staff.map((p, i) => `<span class="chip">${esc(p)}<button type="button" data-i="${i}" title="Entfernen">×</button></span>`).join('');
+    const rest = known.filter(p => !tmp.staff.some(x => x.toLowerCase() === p.toLowerCase()));
+    $b('#fStaffList').innerHTML = rest.map(p => `<option value="${esc(p)}">`).join('');
+    $b('#fKnown').innerHTML = rest.length ? '<span class="hint">Bisher verwendet:</span> ' + rest.map(p => `<button type="button" class="chip add-known">+ ${esc(p)}</button>`).join('') : '';
+    $b('#fKnown').querySelectorAll('.add-known').forEach((btn, i) => btn.onclick = () => addStaff(rest[i]));
+    $b('#fStaff').querySelectorAll('button').forEach(btn => btn.onclick = () => { tmp.staff.splice(+btn.dataset.i, 1); renderStaff(); });
+  }
+  function addStaff(name){
+    name = String(name || '').replace(/\s+/g, ' ').trim(); if (!name) return;
+    const k = known.find(p => p.toLowerCase() === name.toLowerCase()); if (k) name = k;
+    if (!tmp.staff.some(x => x.toLowerCase() === name.toLowerCase())) tmp.staff.push(name);
+    renderStaff();
+  }
+  const sIn = $b('#fStaffIn');
+  sIn.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ',' || e.key === ';'){ e.preventDefault(); addStaff(sIn.value); sIn.value = ''; }
+    else if (e.key === 'Backspace' && !sIn.value && tmp.staff.length){ tmp.staff.pop(); renderStaff(); }
+  });
+  sIn.addEventListener('input', e => { if ((!e.inputType || e.inputType === 'insertReplacementText') && known.some(p => p === sIn.value)) { addStaff(sIn.value); sIn.value = ''; } });
+  sIn.addEventListener('blur', () => { if (sIn.value.trim()){ addStaff(sIn.value); sIn.value = ''; } });
+  $b('#fStaffBox').addEventListener('click', e => { if (e.target.id === 'fStaffBox') sIn.focus(); });
+  renderStaff();
+  const updLink = () => { const v = normLink($b('#fLink').value); const a = $b('#fOpen'); if (v){ a.href = v; a.style.opacity = 1; a.style.pointerEvents = ''; } else { a.removeAttribute('href'); a.style.opacity = .4; a.style.pointerEvents = 'none'; } };
+  $b('#fLink').addEventListener('input', updLink); updLink();
+  function renderAtt(){
+    const box = $b('#fAtt'); box.innerHTML = '';
+    if (!tmp.att.length){ box.innerHTML = '<div class="hint">Noch keine Anhänge.</div>'; return; }
+    tmp.att.forEach((aid, i) => {
+      const a = attStore.get(aid); if (!a) return;
+      const isImg = /^image\//.test(a.type), isPdf = a.type === 'application/pdf' || /\.pdf$/i.test(a.name);
+      const row = document.createElement('div'); row.className = 'att';
+      const ext = (a.name.split('.').pop() || '').slice(0, 4).toUpperCase();
+      row.innerHTML = (isImg ? `<img class="thumb" src="${a.data}" alt="">` : `<div class="thumb">${esc(ext || 'DATEI')}</div>`) +
+        `<div class="nm">${esc(a.name)}<small>${fmtSize(a.size)}</small></div>` +
+        `<button data-k="view">Ansehen</button><button data-k="save">Speichern</button><button data-k="del" class="danger" title="Entfernen">✕</button>`;
+      const view = () => showAttachment(a, isImg, isPdf);
+      row.querySelector('.thumb').onclick = view;
+      row.querySelector('[data-k=view]').onclick = view;
+      row.querySelector('[data-k=save]').onclick = () => saveFile(a.name, dataURLtoBlob(a.data));
+      row.querySelector('[data-k=del]').onclick = () => { tmp.att.splice(i, 1); renderAtt(); };
+      box.appendChild(row);
+    });
+  }
+  async function addFiles(files){
+    for (const f of files){
+      try {
+        const data = await readFileAsDataURL(f);
+        const aid = uid(); attStore.set(aid, {name:f.name, type:f.type || '', size:f.size, data});
+        tmp.att.push(aid);
+        if (f.size > 15 * 1048576) toast(`„${f.name}“ ist groß (${fmtSize(f.size)}) – die WBS-Datei wird entsprechend groß.`, 4000);
+      } catch (err){ toast('Datei konnte nicht gelesen werden: ' + f.name); }
+    }
+    renderAtt();
+  }
+  $b('#fAdd').onclick = () => { const inp = $('#fileAtt'); inp.value = ''; inp.onchange = () => addFiles([...inp.files]); inp.click(); };
+  const dz = $b('#fDrop');
+  dz.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+  dz.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); addFiles([...e.dataTransfer.files]); });
+  renderAtt();
+  modal({title:'Arbeitspaket – Eigenschaften', body, size:'wide',
+    buttons:[{label:'Abbrechen', value:false}, {label:'Übernehmen', primary:true, action:(el, close) => {
+      const r = parsePreds($b('#fPred').value, id);
+      if (r.error){ $b('#fErr').textContent = r.error; $b('#fPred').focus(); return; }
+      tmp.pred = r.ids; close(true);
+    }}]
+  }).then(ok => {
+    if (!ok) return;
+    const t = $b('#fTitle').value.replace(/\s+/g, ' ').trim() || n.title;
+    const d = $b('#fDesc').value, l = normLink($b('#fLink').value);
+    const node = idx.byId.get(id); if (!node) return;
+    const sIn2 = $b('#fStaffIn'); if (sIn2.value.trim()) addStaff(sIn2.value);
+    const dur = parseNum($b('#fDur').value), du = $b('#fDurUnit').value, cost = parseNum($b('#fCost').value);
+    const sumsOn = $b('#fSums') ? $b('#fSums').checked : !!node.sums;
+    const wish = isISO($b('#fWish').value) ? $b('#fWish').value : null;
+    const same = JSON.stringify(tmp.pred) === JSON.stringify(predIds(node)) && wish === (node.wish || null) && sumsOn === !!node.sums && t === node.title && d === node.desc && l === node.link && JSON.stringify(tmp.att) === JSON.stringify(node.att) &&
+      dur === node.dur && (dur == null || du === node.durUnit) && cost === node.cost && JSON.stringify(tmp.staff) === JSON.stringify(node.staff || []);
+    if (same) return;
+    mutate(() => { node.title = t; node.desc = d; node.link = l; node.att = tmp.att; node.dur = dur; node.durUnit = du; node.cost = cost; node.staff = tmp.staff; node.sums = sumsOn; node.pred = tmp.pred; node.wish = wish; });
+  });
+}
+function showAttachment(a, isImg, isPdf){
+  const url = URL.createObjectURL(dataURLtoBlob(a.data));
+  const lb = document.createElement('div'); lb.className = 'lightbox';
+  lb.innerHTML = `<div class="lbbar"><span>${esc(a.name)}</span><span style="display:flex;gap:6px"><a class="btn" href="${url}" target="_blank" rel="noopener">In neuem Tab ↗</a><button data-k="save">Speichern</button><button data-k="close">Schließen</button></span></div><div class="lbbody"></div>`;
+  const bd = lb.querySelector('.lbbody');
+  if (isImg) bd.innerHTML = `<img src="${a.data}" alt="">`;
+  else if (isPdf) bd.innerHTML = `<iframe src="${url}" title="PDF"></iframe>`;
+  else bd.innerHTML = `<div style="color:#fff;text-align:center">Für diesen Dateityp gibt es keine Vorschau.<br>Bitte „Speichern“ oder „In neuem Tab“ verwenden.</div>`;
+  const close = () => { const i = modals.indexOf(close); if (i >= 0) modals.splice(i, 1); lb.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+  lb.querySelector('[data-k=close]').onclick = close;
+  lb.querySelector('[data-k=save]').onclick = () => saveFile(a.name, dataURLtoBlob(a.data));
+  document.body.appendChild(lb); modals.push(close);
+}
+
+/* ================= Speichern / Laden ================= */
+const MIME = {json:'application/json', pdf:'application/pdf', svg:'image/svg+xml', png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg'};
+async function saveFile(name, data, mime){
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const type = mime || MIME[ext] || (data instanceof Blob && data.type) || 'application/octet-stream';
+  const blob = data instanceof Blob ? data : new Blob([data], {type});
+  // iPad, iPhone, Android: Teilen-Menü („In Dateien sichern“, Mail, Drucken …)
+  if (isMobileOS && navigator.canShare){
+    const file = new File([blob], name, {type});
+    if (navigator.canShare({files:[file]})){
+      try { await navigator.share({files:[file], title:name}); return true; }
+      catch (err){
+        if (err && err.name === 'AbortError') return false;
+        if (err && err.name === 'NotAllowedError') return shareLater(file);   // Geste abgelaufen (z. B. nach PDF-Erzeugung)
+      }
+    }
+  }
+  // Chrome/Edge am Computer: Speicherort wählen
+  try {
+    if (window.showSaveFilePicker && !inFrame && !isMobileOS && ext === 'json'){
+      const h = await window.showSaveFilePicker({suggestedName:name, types:[{description:'WBS-Datei', accept:{'application/json':['.json']}}]});
+      const w = await h.createWritable(); await w.write(blob); await w.close(); return true;
+    }
+  } catch (err){ if (err && err.name === 'AbortError') return false; }
+  // sonst: Download-Ordner
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+function shareLater(file){
+  return modal({title:'Datei bereit', body:`<p><b>${esc(file.name)}</b> ist fertig.</p><p class="hint">Tippe auf „Teilen / Sichern“ und wähle z. B. „In Dateien sichern“ oder „Drucken“.</p>`,
+    buttons:[{label:'Abbrechen', value:false}, {label:'Teilen / Sichern', primary:true, action:async (el, close) => {
+      try { await navigator.share({files:[file], title:file.name}); close(true); } catch (err){ close(false); }
+    }}]});
+}
+const slug = s => (String(s || 'wbs').normalize('NFC').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_').slice(0, 80) || 'wbs');
+
+function serialize(pretty = true){
+  reindex();
+  const ser = n => ({
+    id:n.id, title:n.title, description:n.desc, link:n.link,
+    duration: n.dur == null ? null : {value:n.dur, unit:n.durUnit || 'd'}, staff:[...(n.staff || [])], externalCosts:n.cost, showSums:!!n.sums,
+    predecessors: predIds(n), wishDate: n.wish || null, plannedStart: n.ps || null, plannedEnd: n.pe || null, wishMissed: !!n.late,
+    collapsed:!!n.collapsed, collapsedList:!!n.lcol,
+    attachments: n.att.map(aid => { const a = attStore.get(aid); return a ? {id:aid, name:a.name, type:a.type, size:a.size, data:a.data} : null; }).filter(Boolean),
+    children: n.children.map(ser)
+  });
+  return JSON.stringify({format:'simplewbs', version:2, title:doc.root.title, savedAt:new Date().toISOString(),
+    settings:doc.settings, root:ser(doc.root)}, null, pretty ? 2 : 0);
+}
+function loadData(obj){
+  if (!obj || typeof obj !== 'object' || !obj.root) throw new Error('Keine gültige WBS-Datei (Feld „root“ fehlt).');
+  const seen = new Set();
+  attStore.clear();
+  const conv = j => {
+    let id = typeof j.id === 'string' && j.id ? j.id : uid(); if (seen.has(id)) id = uid(); seen.add(id);
+    const du = j.duration && typeof j.duration === 'object' ? j.duration : null;
+    const n = {id, title:String(j.title ?? j.name ?? ''), desc:String(j.description ?? j.desc ?? ''), link:String(j.link ?? ''),
+      dur: du && isFinite(+du.value) ? +du.value : null, durUnit: du && DUR_UNITS[du.unit] ? du.unit : 'd',
+      staff: Array.isArray(j.staff) ? j.staff.map(String).filter(Boolean) : [],
+      cost: j.externalCosts != null && isFinite(+j.externalCosts) ? +j.externalCosts : null, sums: !!j.showSums,
+      pred: Array.isArray(j.predecessors) ? j.predecessors.map(String) : [], wish: isISO(j.wishDate) ? j.wishDate : null,
+      ps: isISO(j.plannedStart) ? j.plannedStart : null, pe: isISO(j.plannedEnd) ? j.plannedEnd : null, late: !!j.wishMissed, lcol: !!j.collapsedList,
+      collapsed:!!j.collapsed, att:[], children:[]};
+    (Array.isArray(j.attachments) ? j.attachments : []).forEach(a => {
+      if (!a || typeof a.data !== 'string') return;
+      const aid = a.id || uid();
+      if (!attStore.has(aid)) attStore.set(aid, {name:a.name || 'Anhang', type:a.type || '', size:a.size || Math.round(a.data.length * 0.75), data:a.data});
+      n.att.push(aid);
+    });
+    n.children = (Array.isArray(j.children) ? j.children : []).map(conv);
+    return n;
+  };
+  const root = conv(obj.root);
+  doc = {root, settings:Object.assign(defaultSettings(), obj.settings || {})};
+  if (!Array.isArray(doc.settings.listCols)) doc.settings.listCols = [...DEFAULT_LIST_COLS];
+  if (!isISO(doc.settings.projectStart)) doc.settings.projectStart = todayISO();
+  undoStack = []; redoStack = []; sel = null;
+}
+async function saveDoc(){
+  const name = fileName || slug(doc.root.title) + '.wbs.json';
+  const ok = await saveFile(name, serialize(), 'application/json');
+  if (ok){ fileName = name; dirty = false; syncToolbar(); scheduleAutosave(); toast('WBS gespeichert: ' + name); }
+}
+function openDoc(){
+  const inp = $('#fileOpen'); inp.value = '';
+  inp.click();
+}
+$('#fileOpen').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadFile(f); });
+async function loadFile(f){
+  try {
+    const txt = await f.text();
+    loadData(JSON.parse(txt));
+    fileName = f.name; dirty = false;
+    render(); fitIfWbs(); if (curMod().mount) curMod().mount(); scheduleAutosave();
+    toast('Geöffnet: ' + f.name);
+  } catch (err){ modal({title:'Datei kann nicht geöffnet werden', body:`<p>${esc(err.message || err)}</p>`, buttons:[{label:'OK', value:1, primary:true}]}); }
+}
+async function newDocAction(){
+  const ok = await modal({title:'Neue WBS', body:'<p>Eine neue, leere WBS anlegen?</p><p class="hint">Die aktuelle WBS lässt sich danach mit „Rückgängig“ zurückholen – sicherer ist es, sie vorher zu speichern.</p>',
+    buttons:[{label:'Abbrechen', value:false}, {label:'Neue WBS', value:true, primary:true}]});
+  if (!ok) return;
+  mutate(() => { const d = newDoc(); doc.root = d.root; });
+  fileName = null; fitIfWbs();
+}
+// Ablegen einer .json-Datei auf der Arbeitsfläche (alle Modi)
+[vp, $('#listView'), $('#ganttView')].forEach(el => {
+  el.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')){ e.preventDefault(); vp.classList.add('filedrop'); } });
+  el.addEventListener('dragleave', e => { if (e.target === el || !el.contains(e.relatedTarget)) vp.classList.remove('filedrop'); });
+  el.addEventListener('drop', e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); vp.classList.remove('filedrop'); loadFile(e.dataTransfer.files[0]); });
+});
+
+/* ================= Autospeichern im Browser (IndexedDB) ================= */
+const IDB = {
+  db:null,
+  open(){ if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => { try { const r = indexedDB.open('simplewbs-db', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => { this.db = r.result; res(r.result); }; r.onerror = () => rej(r.error); } catch (e){ rej(e); } }); },
+  async get(k){ const db = await this.open(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+  async set(k, v){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+};
+let autosaveT;
+function scheduleAutosave(){
+  syncToolbar();
+  clearTimeout(autosaveT);
+  autosaveT = setTimeout(() => { IDB.set('current', {json:serialize(false), fileName, dirty, mode}).catch(() => {}); }, 700);
+}
+
+/* ================= Druck / PDF ================= */
+const PAPERS = {A5:[148,210], A4:[210,297], A3:[297,420], A2:[420,594], Letter:[215.9,279.4]};
+let printOpts = {scope:'all', paper:'A4', orient:'land', mode:'single', cols:2, rows:2, fixed:'cols', margin:10, header:true, pageNums:true, meta:true};
+const mctx = document.createElement('canvas').getContext('2d');
+function wrapText(text, maxW, maxLines){
+  mctx.font = `600 ${FS()}px Helvetica, Arial, sans-serif`;
+  const fits = s => mctx.measureText(s).width <= maxW;
+  const words = String(text).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  const lines = []; let cur = '';
+  for (let w of words){
+    if (!fits(w)){
+      if (cur){ lines.push(cur); cur = ''; }
+      while (!fits(w) && w.length > 1){ let i = w.length - 1; while (i > 1 && !fits(w.slice(0, i) + '-')) i--; lines.push(w.slice(0, i) + '-'); w = w.slice(i); }
+    }
+    const t = cur ? cur + ' ' + w : w;
+    if (fits(t)) cur = t; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines){
+    const out = lines.slice(0, maxLines); let last = out[maxLines - 1] + '…';
+    while (last.length > 1 && !fits(last)) last = last.slice(0, -2) + '…';
+    out[maxLines - 1] = last; return out;
+  }
+  return lines;
+}
+function buildScene(scope, withMeta){
+  const L = computeLayout({all: scope === 'all'});
+  const tiles = L.items.map(it => {
+    const n = it.n, code = doc.settings.codes ? idx.code.get(n.id) : '';
+    const mp = []; if (n.dur != null) mp.push(fmtDur(n)); if (n.staff && n.staff.length) mp.push(n.staff.length + ' MA'); if (n.cost != null) mp.push(fmtEUR(n.cost)); if (n.desc) mp.push('Beschr.'); if (n.link) mp.push('Link'); if (n.att.length) mp.push(n.att.length + ' Anh.');
+    const meta = withMeta ? mp.join(' · ') : '';
+    const sums = n.sums && n.children.length ? sumsLines(n, it.w - 12) : [];
+    const top = it.y + (code ? 22 : 9), bottom = it.y + it.h - (meta ? 13 : 5) - sums.length * 12 - (sums.length ? 2 : 0);
+    const lh = LH();
+    const lines = wrapText(n.title || '', it.w - 14, Math.max(1, Math.floor((bottom - top) / lh)));
+    const ty = top + Math.max(0, (bottom - top - lines.length * lh) / 2) + FS() * 0.92;
+    return {x:it.x, y:it.y, w:it.w, h:it.h, color:lvlColor(it.lvl), code, lines, ty, thick:it.hidden, meta, sums, sy: bottom + 10};
+  });
+  let b = {x:L.bbox.x - 8, y:L.bbox.y - 8, w:L.bbox.w + 20, h:L.bbox.h + 20};
+  if (scope === 'viewport'){ const r = vp.getBoundingClientRect(); b = {x:-view.tx / view.s, y:-view.ty / view.s, w:r.width / view.s, h:r.height / view.s}; }
+  return {tiles, edges:L.edges, bbox:b};
+}
+function sceneSVG(sc){
+  let s = `<g fill="none" stroke="#8a94a6" stroke-width="1.3">` + sc.edges.map(e => `<path d="M${e.map(p => p[0] + ' ' + p[1]).join(' L')}"/>`).join('') + '</g>';
+  for (const t of sc.tiles){
+    if (t.thick) s += `<rect x="${t.x + 4}" y="${t.y + 4}" width="${t.w}" height="${t.h}" rx="7" fill="#fff" stroke="#1f2937" stroke-width="1.6"/>`;
+    s += `<rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="7" fill="#fff" stroke="${t.thick ? '#1f2937' : '#9aa3b2'}" stroke-width="${t.thick ? 3.5 : 1.2}"/>`;
+    s += `<rect x="${t.x + 3}" y="${t.y + 3}" width="${t.w - 6}" height="4" rx="2" fill="${t.color}"/>`;
+    if (t.code) s += `<text x="${t.x + 8}" y="${t.y + 18}" font-size="10" fill="#6b7280" font-family="${FONT}">${esc(t.code)}</text>`;
+    t.lines.forEach((ln, i) => { s += `<text x="${t.x + t.w / 2}" y="${t.ty + i * LH()}" font-size="${FS()}" font-weight="bold" text-anchor="middle" fill="#1d2330" font-family="${FONT}">${esc(ln)}</text>`; });
+    if (t.meta) s += `<text x="${t.x + 8}" y="${t.y + t.h - 5}" font-size="9" fill="#6b7280" font-family="${FONT}">${esc(t.meta)}</text>`;
+    t.sums.forEach((ln, i) => { s += `<text x="${t.x + t.w / 2}" y="${t.sy + i * 12}" font-size="10" font-weight="bold" text-anchor="middle" fill="#1e3a8a" font-family="${FONT}">${esc(ln)}</text>`; });
+  }
+  return s;
+}
+function computePages(sc, o){
+  const [a, b] = PAPERS[o.paper] || PAPERS.A4;
+  const PW = o.orient === 'land' ? Math.max(a, b) : Math.min(a, b), PH = o.orient === 'land' ? Math.min(a, b) : Math.max(a, b);
+  const m = clamp(+o.margin || 0, 0, 40), hdr = o.header ? 8 : 0, ftr = o.pageNums ? 5 : 0;
+  const pw = PW - 2 * m, ph = PH - 2 * m - hdr - ftr;
+  const W = sc.bbox.w, H = sc.bbox.h;
+  let k, cols, rows;
+  if (o.mode === 'single'){ k = Math.min(pw / W, ph / H, 0.6); cols = rows = 1; }
+  else if (o.fixed === 'cols'){ cols = clamp(Math.round(o.cols) || 1, 1, 20); k = cols * pw / W; rows = clamp(Math.ceil(H * k / ph - 1e-6), 1, 400); }
+  else { rows = clamp(Math.round(o.rows) || 1, 1, 20); k = rows * ph / H; cols = Math.ceil(W * k / pw - 1e-6); if (cols < 1) cols = 1; }
+  const rw = pw / k, rh = ph / k;
+  const ox = sc.bbox.x - (cols * rw - W) / 2, oy = sc.bbox.y - (rows * rh - H) / (o.mode === 'single' ? 2 : 1e9);
+  const pages = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) pages.push({r, c, x0: ox + c * rw, y0: oy + r * rh});
+  return {PW, PH, m, hdr, ftr, pw, ph, k, cols, rows, rw, rh, pages, pct: Math.round(k / 0.264583 * 100)};
+}
+function pageMarkup(P, pg, i, f, u, svgInner, o){
+  const s = v => (v * f).toFixed(3) + u;
+  const n = P.pages.length;
+  let h = `<div class="ppage" style="width:${s(P.PW)};height:${s(P.PH)}">`;
+  if (o.header) h += `<div class="phdr" style="left:${s(P.m)};right:${s(P.m)};top:${s(P.m)};font-size:${s(3.4)}"><b>${esc(doc.root.title)}</b><span>${new Date().toLocaleDateString('de-DE')}</span></div>`;
+  h += `<svg xmlns="http://www.w3.org/2000/svg" style="left:${s(P.m)};top:${s(P.m + P.hdr)};width:${s(P.pw)};height:${s(P.ph)}" viewBox="${pg.x0} ${pg.y0} ${P.rw} ${P.rh}" preserveAspectRatio="xMinYMin meet">${svgInner}</svg>`;
+  if (o.pageNums) h += `<div class="pftr" style="right:${s(P.m)};bottom:${s(P.m)};font-size:${s(2.8)}">Seite ${i + 1}/${n}${n > 1 ? ` · Zeile ${pg.r + 1}, Spalte ${pg.c + 1}` : ''}</div>`;
+  return h + '</div>';
+}
+function pdfSafe(s){
+  return String(s).replace(/Σ /g, 'Sum. ').replace(/[‘’‚]/g, "'").replace(/[“”„]/g, '"').replace(/[–—]/g, '-')
+    .replace(/…/g, '...').replace(/€/g, 'EUR').replace(/[^\x00-\xFF]/g, '?');
+}
+function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Die PDF-Bibliothek (jspdf.umd.min.js) wurde nicht gefunden. Sie muss im selben Ordner wie index.html liegen.')); document.head.appendChild(s); }); }
+async function makePDF(sc, P, o){
+  if (!window.jspdf) await loadScript('jspdf.umd.min.js');
+  const {jsPDF} = window.jspdf;
+  const orient = P.PW > P.PH ? 'landscape' : 'portrait';
+  const pdf = new jsPDF({unit:'mm', format:[P.PW, P.PH], orientation:orient});
+  const k = P.k, pt = px => px * k / 0.352778;
+  const n = P.pages.length, date = new Date().toLocaleDateString('de-DE');
+  P.pages.forEach((pg, i) => {
+    if (i) pdf.addPage([P.PW, P.PH], orient);
+    const X = wx => P.m + (wx - pg.x0) * k, Y = wy => P.m + P.hdr + (wy - pg.y0) * k;
+    const vis = (x, y, w, h) => x + w > pg.x0 - 10 && x < pg.x0 + P.rw + 10 && y + h > pg.y0 - 10 && y < pg.y0 + P.rh + 10;
+    pdf.setDrawColor('#8a94a6'); pdf.setLineWidth(1.3 * k);
+    sc.edges.forEach(e => { for (let j = 1; j < e.length; j++) pdf.line(X(e[j - 1][0]), Y(e[j - 1][1]), X(e[j][0]), Y(e[j][1])); });
+    sc.tiles.forEach(t => {
+      if (!vis(t.x, t.y, t.w + 6, t.h + 6)) return;
+      pdf.setFillColor('#ffffff');
+      if (t.thick){ pdf.setDrawColor('#1f2937'); pdf.setLineWidth(1.6 * k); pdf.roundedRect(X(t.x + 4), Y(t.y + 4), t.w * k, t.h * k, 7 * k, 7 * k, 'FD'); }
+      pdf.setDrawColor(t.thick ? '#1f2937' : '#9aa3b2'); pdf.setLineWidth((t.thick ? 3.5 : 1.2) * k);
+      pdf.roundedRect(X(t.x), Y(t.y), t.w * k, t.h * k, 7 * k, 7 * k, 'FD');
+      pdf.setFillColor(t.color); pdf.roundedRect(X(t.x + 3), Y(t.y + 3), (t.w - 6) * k, 4 * k, 2 * k, 2 * k, 'F');
+      if (t.code){ pdf.setFont('helvetica', 'normal'); pdf.setFontSize(pt(10)); pdf.setTextColor('#6b7280'); pdf.text(pdfSafe(t.code), X(t.x + 8), Y(t.y + 18)); }
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(pt(FS())); pdf.setTextColor('#1d2330');
+      t.lines.forEach((ln, j) => pdf.text(pdfSafe(ln), X(t.x + t.w / 2), Y(t.ty + j * LH()), {align:'center'}));
+      if (t.sums.length){ pdf.setFont('helvetica', 'bold'); pdf.setFontSize(pt(10)); pdf.setTextColor('#1e3a8a'); t.sums.forEach((ln, i) => pdf.text(pdfSafe(ln), X(t.x + t.w / 2), Y(t.sy + i * 12), {align:'center'})); }
+      if (t.meta){ pdf.setFont('helvetica', 'normal'); pdf.setFontSize(pt(9)); pdf.setTextColor('#6b7280'); pdf.text(pdfSafe(t.meta), X(t.x + 8), Y(t.y + t.h - 5)); }
+    });
+    // Ränder abdecken (Beschnitt)
+    pdf.setFillColor('#ffffff');
+    pdf.rect(0, 0, P.PW, P.m + P.hdr, 'F'); pdf.rect(0, P.PH - P.m - P.ftr, P.PW, P.m + P.ftr, 'F');
+    pdf.rect(0, 0, P.m, P.PH, 'F'); pdf.rect(P.PW - P.m, 0, P.m, P.PH, 'F');
+    pdf.setTextColor('#333333');
+    if (o.header){ pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.text(pdfSafe(doc.root.title), P.m, P.m + 4);
+      pdf.setFont('helvetica', 'normal'); pdf.text(date, P.PW - P.m, P.m + 4, {align:'right'}); }
+    if (o.pageNums){ pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor('#666666');
+      pdf.text(`Seite ${i + 1}/${n}` + (n > 1 ? ` - Zeile ${pg.r + 1}, Spalte ${pg.c + 1}` : ''), P.PW - P.m, P.PH - P.m - 0.5, {align:'right'}); }
+  });
+  pdf.setProperties({title: pdfSafe(doc.root.title), creator:'simplewbs'});
+  return pdf.output('blob');
+}
+function openPrint(){
+  closeMenu();
+  const o = printOpts;
+  const body = document.createElement('div'); body.className = 'print-dlg';
+  body.innerHTML = `
+  <div class="popts">
+    <fieldset><legend>Umfang</legend>
+      <label><input type="radio" name="scope" value="all"> Gesamte WBS (alle Zweige aufgeklappt)</label>
+      <label><input type="radio" name="scope" value="view"> Aktuelle Ansicht (Zugeklapptes bleibt zu)</label>
+      <label><input type="radio" name="scope" value="viewport"> Nur sichtbarer Bildschirmausschnitt</label>
+    </fieldset>
+    <fieldset><legend>Papier</legend>
+      <label>Format <select name="paper">${Object.keys(PAPERS).map(p => `<option>${p}</option>`).join('')}</select>
+        <span style="margin-left:8px"></span><input type="radio" name="orient" value="land"> Quer <input type="radio" name="orient" value="port"> Hoch</label>
+      <label>Rand <input type="number" name="margin" min="0" max="40" step="1"> mm</label>
+    </fieldset>
+    <fieldset><legend>Seitenaufteilung</legend>
+      <label><input type="radio" name="mode" value="single"> Alles auf eine Seite</label>
+      <label><input type="radio" name="mode" value="multi"> Auf mehrere Seiten verteilen</label>
+      <div class="multi">
+        <label><span>Seiten nebeneinander</span><span><input type="number" name="cols" min="1" max="20"><span class="auto" data-for="cols"></span></span></label>
+        <label><span>Seiten untereinander</span><span><input type="number" name="rows" min="1" max="20"><span class="auto" data-for="rows"></span></span></label>
+        <div class="hint">Den zuletzt eingegebenen Wert hältst du fest – der andere wird automatisch berechnet.</div>
+      </div>
+    </fieldset>
+    <fieldset><legend>Optionen</legend>
+      <label><input type="checkbox" name="header"> Kopfzeile mit Titel und Datum</label>
+      <label><input type="checkbox" name="pageNums"> Seitenzahlen</label>
+      <label><input type="checkbox" name="meta"> Hinweise auf Beschreibung/Link/Anhänge</label>
+    </fieldset>
+    <div class="hint">${printViaPDF
+      ? 'Auf iPad und iPhone erzeugt „Drucken“ ein PDF und öffnet das Teilen-Menü – dort „Drucken“ oder „In Dateien sichern“ wählen.'
+      : 'Tipp: Im Druckdialog die gleiche Papiergröße/Ausrichtung wählen und Skalierung auf 100 % bzw. „Standard“ lassen. Safari: Ausrichtung im Druckdialog ggf. selbst einstellen. Als PDF speichern geht auch über den Druckdialog.'}</div>
+  </div>
+  <div class="pprev"><div class="pinfo"></div><div class="pgrid"></div></div>`;
+  const q = s => body.querySelector(s);
+  const setForm = () => {
+    body.querySelectorAll('input[type=radio]').forEach(r => r.checked = o[r.name] === r.value);
+    q('[name=paper]').value = o.paper; q('[name=margin]').value = o.margin;
+    q('[name=cols]').value = o.cols; q('[name=rows]').value = o.rows;
+    ['header', 'pageNums', 'meta'].forEach(k => q(`[name=${k}]`).checked = o[k]);
+  };
+  let sc, P, raf;
+  const update = () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      sc = buildScene(o.scope, o.meta); P = computePages(sc, o);
+      if (o.mode === 'multi'){ q('[name=cols]').value = P.cols; q('[name=rows]').value = P.rows; }
+      body.querySelectorAll('.auto').forEach(a => a.textContent = (o.mode === 'multi' && a.dataset.for !== o.fixed) ? '← berechnet' : '');
+      q('.multi').style.opacity = o.mode === 'multi' ? 1 : .5;
+      const info = q('.pinfo');
+      info.innerHTML = `<b>${P.pages.length} ${P.pages.length === 1 ? 'Seite' : 'Seiten'}</b><span>${P.cols} × ${P.rows} · ${o.paper} ${o.orient === 'land' ? 'quer' : 'hoch'}</span><span>Maßstab ${P.pct} %</span>` +
+        (P.pct < 35 ? '<span class="warn">Schrift wird sehr klein – mehr Seiten wählen</span>' : '');
+      const grid = q('.pgrid'), gr = grid.getBoundingClientRect(), gap = 6;
+      const pwPx = Math.max(30, Math.min((gr.width - 4 - (P.cols - 1) * gap) / P.cols, ((gr.height - 4 - (P.rows - 1) * gap) / P.rows) * P.PW / P.PH));
+      const f = pwPx / P.PW;
+      grid.style.gridTemplateColumns = `repeat(${P.cols}, ${pwPx}px)`;
+      const inner = sceneSVG(sc);
+      grid.innerHTML = P.pages.length > 120 ? '<div class="hint">Zu viele Seiten für die Vorschau.</div>' : P.pages.map((pg, i) => pageMarkup(P, pg, i, f, 'px', inner, o)).join('');
+    });
+  };
+  body.addEventListener('input', e => {
+    const t = e.target, nm = t.name; if (!nm) return;
+    if (t.type === 'radio'){ if (t.checked) o[nm] = t.value; }
+    else if (t.type === 'checkbox') o[nm] = t.checked;
+    else if (t.type === 'number'){ const v = parseFloat(t.value); if (isNaN(v)) return; o[nm] = v; if (nm === 'cols' || nm === 'rows'){ o.fixed = nm; o.mode = 'multi'; q('[name=mode][value=multi]').checked = true; } }
+    else o[nm] = t.value;
+    update();
+  });
+  body.addEventListener('change', e => { if (e.target.tagName === 'SELECT'){ o[e.target.name] = e.target.value; update(); } });
+  setForm();
+  const ro = new ResizeObserver(() => update());
+  const doPDF = async (btn, hint) => {
+    const old = btn.textContent; btn.disabled = true; btn.textContent = 'Erzeuge PDF …';
+    try { const blob = await makePDF(sc, P, o); if (await saveFile(slug(doc.root.title) + '.pdf', blob)) toast(hint || 'PDF erstellt'); }
+    catch (err){ toast('PDF-Erstellung fehlgeschlagen: ' + (err.message || err), 5000); }
+    finally { btn.disabled = false; btn.textContent = old; }
+  };
+  modal({title:'Drucken / PDF-Export', body, size:'xl', buttons:[
+    {label:'SVG speichern', action:() => { const b = sc.bbox; saveFile(slug(doc.root.title) + '.svg',
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x} ${b.y} ${b.w} ${b.h}" width="${b.w}" height="${b.h}"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="#fff"/>${sceneSVG(sc)}</svg>`, 'image/svg+xml'); }},
+    {label:'PDF speichern', action:btn => doPDF(btn)},
+    {label:'Drucken', primary:true, action:btn => {
+      if (printViaPDF){ doPDF(btn, 'PDF erstellt'); return; }
+      const inner = sceneSVG(sc);
+      $('#printRoot').innerHTML = `<style>@page{size:${P.PW}mm ${P.PH}mm;margin:0}</style>` + P.pages.map((pg, i) => pageMarkup(P, pg, i, 1, 'mm', inner, o)).join('');
+      document.body.classList.add('printing');
+      setTimeout(() => window.print(), 50);
+    }},
+    {label:'Schließen', value:null}
+  ]}).then(() => ro.disconnect());
+  ro.observe(q('.pgrid'));
+  update();
+}
+window.addEventListener('afterprint', () => { document.body.classList.remove('printing'); $('#printRoot').innerHTML = ''; });
+
+/* ================= Planung (gemeinsam für AP-Liste und Gantt) ================= */
+function planSig(){
+  const a = [];
+  (function w(n){ a.push(n.id + ':' + n.children.map(c => c.id).join(',') + ':' + n.dur + n.durUnit + ':' + predIds(n).join(',') + ':' + (n.wish || '')); n.children.forEach(w); })(doc.root);
+  return (doc.settings.projectStart || '') + '|' + (doc.settings.calendar || 'work') + '|' + a.join(';');
+}
+function isPlanStale(){ return !doc.settings.planSig || doc.settings.planSig !== planSig(); }
+const nodeLabel = id => { const n = idx.byId.get(id); return (codeOf(id) === '0' ? '' : codeOf(id) + ' ') + (n ? n.title : '?'); };
+function computePlan(){
+  reindex();
+  const work = doc.settings.calendar !== 'cal';
+  const isOff = d => work && (dow(d) === 0 || dow(d) === 6);
+  const nextOn = d => { while (isOff(d)) d++; return d; };
+  const addDays = (s, n) => { let d = s, c = 0; while (c < n){ if (!isOff(d)) c++; d++; } return d; };   // exklusives Ende
+  const durDays = n => {
+    if (n.dur == null) return null;
+    const v = n.dur, u = n.durUnit || 'd';
+    const days = u === 'h' ? v / 8 : u === 'd' ? v : u === 'w' ? v * (work ? 5 : 7) : v * (work ? 20 : 30);
+    return Math.ceil(days - 1e-9);
+  };
+  const start0 = isoToDay(isISO(doc.settings.projectStart) ? doc.settings.projectStart : todayISO());
+  const leavesOf = n => { const out = []; (function w(x){ if (!x.children.length) out.push(x); else x.children.forEach(w); })(n); return out; };
+  const leaves = leavesOf(doc.root);
+  const warn = {noDur:[], invalid:0, late:[]};
+  const deps = new Map();
+  for (const L of leaves){
+    const set = new Set();
+    for (let x = L; x; x = idx.parent.get(x.id)){
+      predIds(x).forEach(pid => {
+        const p = idx.byId.get(pid);
+        if (isInSubtree(p, x.id) || isInSubtree(x, pid)){ warn.invalid++; return; }
+        leavesOf(p).forEach(l => set.add(l.id));
+      });
+    }
+    deps.set(L.id, [...set]);
+  }
+  const state = new Map(), order = []; let cycle = null;
+  const visit = (id, stack) => {
+    const st = state.get(id);
+    if (st === 2) return true;
+    if (st === 1){ cycle = stack.slice(stack.indexOf(id)).concat(id); return false; }
+    state.set(id, 1); stack.push(id);
+    for (const d of deps.get(id)) if (!visit(d, stack)) return false;
+    stack.pop(); state.set(id, 2); order.push(id); return true;
+  };
+  for (const L of leaves) if (!visit(L.id, [])) break;
+  if (cycle) return {error:'Die Vorgänger bilden einen Kreis – so kann nicht geplant werden:<br><b>' + cycle.map(id => esc(nodeLabel(id))).join(' → ') + '</b><br>Bitte einen dieser Vorgänger entfernen. (Vorgänger eines übergeordneten AP gelten auch für alle seine Unter-AP.)'};
+  const res = new Map();
+  for (const id of order){
+    const n = idx.byId.get(id), ds = deps.get(id);
+    let dd = durDays(n); if (dd == null){ dd = 1; warn.noDur.push(id); }
+    const pMax = ds.length ? Math.max(...ds.map(d => res.get(d).p)) : start0;
+    if (dd === 0){
+      let D = pMax > start0 ? pMax - 1 : start0, p = pMax, late = false;
+      if (n.wish){ const W = isoToDay(n.wish); if (W > D){ D = W; p = W + 1; } else if (W < D){ late = true; warn.late.push(id); } }
+      res.set(id, {s:D, e:D, p, late});
+    } else {
+      const s = nextOn(Math.max(pMax, start0)), ex = addDays(s, dd);
+      res.set(id, {s, e:ex - 1, p:ex, late:false});
+    }
+  }
+  (function roll(n){
+    if (!n.children.length) return res.get(n.id);
+    const rs = n.children.map(roll);
+    const r = {s:Math.min(...rs.map(x => x.s)), e:Math.max(...rs.map(x => x.e)), p:Math.max(...rs.map(x => x.p)), late:false};
+    res.set(n.id, r); return r;
+  })(doc.root);
+  return {res, warn};
+}
+function runPlan(opts = {}){
+  const r = computePlan();
+  if (r.error){ modal({title:'Planung nicht möglich', body:`<p>${r.error}</p>`, buttons:[{label:'OK', value:1, primary:true}]}); return false; }
+  let changes = false;
+  idx.byId.forEach(n => { const x = r.res.get(n.id); const ps = dayToISO(x.s), pe = dayToISO(x.e);
+    if (n.ps !== ps || n.pe !== pe || !!n.late !== x.late) changes = true; });
+  const sig = planSig();
+  if (changes){
+    mutate(() => { idx.byId.forEach(n => { const x = r.res.get(n.id); n.ps = dayToISO(x.s); n.pe = dayToISO(x.e); n.late = x.late; }); doc.settings.planSig = sig; });
+  } else { doc.settings.planSig = sig; render(); scheduleAutosave(); }
+  if (!opts.silent || r.warn.noDur.length || r.warn.late.length){
+    const msg = ['Geplant: ' + fmtDate(doc.root.ps) + ' bis ' + fmtDate(doc.root.pe)];
+    if (r.warn.noDur.length) msg.push(r.warn.noDur.length + ' AP ohne Dauer mit 1 Tag angesetzt');
+    if (r.warn.late.length) msg.push(r.warn.late.length + ' Wunschtermin(e) nicht haltbar');
+    if (r.warn.invalid) msg.push(r.warn.invalid + ' ungültige Vorgänger ignoriert');
+    toast(msg.join(' · '), r.warn.noDur.length || r.warn.late.length ? 6000 : 3000);
+  }
+  return true;
+}
+function visibleRows(){
+  const rows = [];
+  (function w(n, l){ rows.push({n, lvl:l}); if (!n.lcol) n.children.forEach(c => w(c, l + 1)); })(doc.root, 0);
+  return rows;
+}
+function workdaysBetween(a, b){
+  const work = doc.settings.calendar !== 'cal'; let c = 0;
+  for (let d = isoToDay(a), e = isoToDay(b); d <= e; d++) if (!work || (dow(d) !== 0 && dow(d) !== 6)) c++;
+  return c;
+}
+
+/* ================= AP-Liste-Modul ================= */
+const LIST_COLS = [
+  {key:'dur', label:'Dauer'}, {key:'pred', label:'Vorgänger'}, {key:'succ', label:'Nachfolger'},
+  {key:'wish', label:'Wunschtermin'}, {key:'start', label:'Start'}, {key:'end', label:'Ende'},
+  {key:'staff', label:'Mitarbeiter'}, {key:'cost', label:'Ext. Kosten'}, {key:'desc', label:'Beschreibung'},
+  {key:'link', label:'Link'}, {key:'att', label:'Anhänge'}, {key:'level', label:'Ebene'}
+];
+const ltable = $('#ltable'), lscroll = $('#listScroll');
+const LIST = {
+  render(){
+    const ae = document.activeElement;
+    const keep = ae && ae.dataset && ae.dataset.k && ltable.contains(ae) ? {id:ae.closest('tr').dataset.id, k:ae.dataset.k, a:ae.selectionStart, b:ae.selectionEnd} : null;
+    const cols = LIST_COLS.filter(c => (doc.settings.listCols || DEFAULT_LIST_COLS).includes(c.key));
+    const stale = isPlanStale();
+    let h = '<thead><tr><th></th><th>Nr.</th><th style="min-width:' + Math.round(FS() * 20) + 'px">Bezeichnung</th>' + cols.map(c => `<th>${c.label}</th>`).join('') + '</tr></thead><tbody>';
+    for (const {n, lvl} of visibleRows()){
+      const isSum = n.children.length > 0, ms = isMilestone(n), root = n === doc.root;
+      h += `<tr data-id="${n.id}" class="${isSum ? 'sum' : ''}${n.id === sel ? ' sel' : ''}">`;
+      h += `<td class="grip" title="Ziehen zum Verschieben">⋮⋮</td><td class="c-code">${esc(codeOf(n.id))}</td>`;
+      h += `<td><div class="tcell" style="padding-left:${lvl * Math.round(FS() * 1.4)}px">` +
+        (isSum ? `<button class="ltog" title="${n.lcol ? 'Aufklappen' : 'Zuklappen'}">${n.lcol ? '▸' : '▾'}</button>` : '<button class="ltog sp" tabindex="-1"></button>') +
+        (ms ? `<span class="msym${n.late ? ' late' : ''}" title="Meilenstein">◆</span>` : '') +
+        `<input data-k="title" value="${esc(n.title)}"></div></td>`;
+      for (const c of cols){
+        switch (c.key){
+          case 'dur':
+            if (isSum){ h += `<td class="ro${stale ? ' stale' : ''}" title="Ergibt sich aus den Unter-AP">${n.ps ? '(' + workdaysBetween(n.ps, n.pe) + ' Tg.)' : ''}</td>`; break; }
+            h += `<td><div class="durc"><input data-k="dur" class="num" inputmode="decimal" value="${n.dur == null ? '' : esc(String(n.dur).replace('.', ','))}" placeholder="–">` +
+              `<select data-k="durUnit">${Object.entries(DUR_UNITS).map(([k, v]) => `<option value="${k}"${(n.durUnit || 'd') === k ? ' selected' : ''}>${v[1]}</option>`).join('')}</select></div></td>`; break;
+          case 'pred': h += `<td><input data-k="pred" value="${esc(predText(n))}" ${root ? 'disabled' : ''} placeholder="${root ? '' : '–'}" style="width:${Math.round(FS() * 7)}px"></td>`; break;
+          case 'succ': h += `<td class="ro">${esc(succText(n))}</td>`; break;
+          case 'wish': h += ms ? `<td><input type="date" data-k="wish" value="${n.wish || ''}" class="${n.late ? 'late' : ''}" title="${n.late ? 'Wunschtermin liegt vor dem frühestmöglichen Termin – es gilt das berechnete Datum' : 'Wunschtermin des Meilensteins'}"></td>` : '<td class="ro"></td>'; break;
+          case 'start': h += `<td class="ro${stale ? ' stale' : ''}">${esc(fmtDate(n.ps))}</td>`; break;
+          case 'end': h += `<td class="ro${stale ? ' stale' : ''}">${esc(fmtDate(n.pe))}</td>`; break;
+          case 'staff': h += `<td><input data-k="staff" value="${esc((n.staff || []).join(', '))}" list="lStaff" style="width:${Math.round(FS() * 12)}px"></td>`; break;
+          case 'cost': h += `<td><input data-k="cost" class="num" inputmode="decimal" value="${n.cost == null ? '' : n.cost.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2})}" style="width:${Math.round(FS() * 7)}px"></td>`; break;
+          case 'desc': h += `<td class="wrapdesc" title="${esc(n.desc)}">${esc(n.desc.split('\n')[0])}</td>`; break;
+          case 'link': h += `<td class="ro">${n.link ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.link.replace(/^https?:\/\//, '').slice(0, 30))}</a>` : ''}</td>`; break;
+          case 'att': h += `<td class="ro">${n.att.length ? '📎 ' + n.att.length : ''}</td>`; break;
+          case 'level': h += `<td class="ro">${lvl}</td>`; break;
+        }
+      }
+      h += '</tr>';
+    }
+    h += '</tbody>';
+    ltable.innerHTML = h + `<datalist id="lStaff">${allStaff().map(p => `<option value="${esc(p)}">`).join('')}</datalist>`;
+    if (keep){
+      const el = ltable.querySelector(`tr[data-id="${keep.id}"] [data-k="${keep.k}"]`);
+      if (el){ el.focus({preventScroll:true}); try { if (keep.a != null) el.setSelectionRange(keep.a, keep.b); } catch (e){} }
+    }
+  },
+  select(id){
+    ltable.querySelectorAll('tr.sel').forEach(r => r.classList.remove('sel'));
+    if (id){ const r = ltable.querySelector(`tr[data-id="${id}"]`); if (r) r.classList.add('sel'); }
+  },
+  reveal(id){ const r = ltable.querySelector(`tr[data-id="${id}"]`); if (r) r.scrollIntoView({block:'nearest'}); },
+  rename(id){ const el = ltable.querySelector(`tr[data-id="${id}"] input[data-k="title"]`); if (el){ el.focus(); el.select(); } },
+  keydown(e){
+    const k = e.key;
+    if (!sel){ if (k === 'ArrowDown' || k === 'ArrowUp'){ e.preventDefault(); select(doc.root.id); } return; }
+    const rows = visibleRows(), i = rows.findIndex(r => r.n.id === sel);
+    if (e.altKey && (k === 'ArrowUp' || k === 'ArrowDown')){ e.preventDefault(); moveStep(sel, k === 'ArrowUp' ? -1 : 1); }
+    else if (k === 'ArrowUp' || k === 'ArrowDown'){ e.preventDefault(); const r = rows[i + (k === 'ArrowUp' ? -1 : 1)]; if (r){ select(r.n.id); reveal(r.n.id); } }
+    else if (k === 'Tab'){ e.preventDefault(); if (e.shiftKey) outdentNode(sel); else indentNode(sel); }
+    else if (k === 'Enter' && e.shiftKey){ e.preventDefault(); addSibling(sel, 'after'); }
+    else if (k === 'Insert'){ e.preventDefault(); addChild(sel); }
+    else if (k === 'F2' || k === 'Enter'){ e.preventDefault(); rename(sel); }
+    else if (k === 'Delete' || k === 'Backspace'){ e.preventDefault(); deleteNode(sel); }
+    else if (k === ' '){ e.preventDefault(); toggle(sel); }
+  }
+};
+MODULES.list = LIST;
+function listCommit(id, k, el){
+  const n = idx.byId.get(id); if (!n) return;
+  const v = el.value;
+  el.classList.remove('err');
+  switch (k){
+    case 'title': { const t = v.replace(/\s+/g, ' ').trim(); if (!t){ el.value = n.title; return; } if (t !== n.title) mutate(() => { n.title = t; }); break; }
+    case 'dur': { const d = parseNum(v); if (v.trim() && d == null){ el.classList.add('err'); toast('Ungültige Dauer – bitte eine Zahl eingeben (0 = Meilenstein)'); return; } if (d !== n.dur) mutate(() => { n.dur = d; }); break; }
+    case 'durUnit': if (v !== n.durUnit) mutate(() => { n.durUnit = v; }); break;
+    case 'pred': { const r = parsePreds(v, id); if (r.error){ el.classList.add('err'); toast(r.error, 4500); return; }
+      if (JSON.stringify(r.ids) !== JSON.stringify(predIds(n))) mutate(() => { n.pred = r.ids; }); else el.value = predText(n); break; }
+    case 'wish': { const w = isISO(v) ? v : null; if (w !== (n.wish || null)) mutate(() => { n.wish = w; }); break; }
+    case 'staff': { const known = allStaff(); const list = [];
+      v.split(/[,;]+/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).forEach(x => { const m = known.find(p => p.toLowerCase() === x.toLowerCase()) || x; if (!list.some(y => y.toLowerCase() === m.toLowerCase())) list.push(m); });
+      if (JSON.stringify(list) !== JSON.stringify(n.staff || [])) mutate(() => { n.staff = list; }); break; }
+    case 'cost': { const c = parseNum(v); if (v.trim() && c == null){ el.classList.add('err'); toast('Ungültiger Betrag'); return; } if (c !== n.cost) mutate(() => { n.cost = c; }); break; }
+  }
+}
+ltable.addEventListener('change', e => {
+  const el = e.target, k = el.dataset && el.dataset.k; if (!k) return;
+  const id = el.closest('tr').dataset.id;
+  setTimeout(() => listCommit(id, k, el), 0);   // erst nach dem Fokuswechsel neu zeichnen
+});
+ltable.addEventListener('keydown', e => {
+  const el = e.target, k = el.dataset && el.dataset.k; if (!k) return;
+  e.stopPropagation();
+  const tr = el.closest('tr');
+  const go = dir => { let r = tr; do { r = dir < 0 ? r.previousElementSibling : r.nextElementSibling; } while (r && !r.querySelector(`[data-k="${k}"]:not(:disabled)`));
+    if (r){ const t = r.querySelector(`[data-k="${k}"]`); t.focus(); if (t.select) t.select(); return true; } return false; };
+  if (e.key === 'Enter'){ e.preventDefault(); if (!go(1)) el.blur(); }
+  else if (e.key === 'Escape'){ e.preventDefault(); const n = idx.byId.get(tr.dataset.id); render(); }
+  else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && el.tagName === 'INPUT' && el.type !== 'date'){ e.preventDefault(); go(e.key === 'ArrowUp' ? -1 : 1); }
+  else if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')){ e.preventDefault(); el.blur(); setTimeout(saveDoc, 10); }
+});
+ltable.addEventListener('focusin', e => { const tr = e.target.closest('tr[data-id]'); if (tr && sel !== tr.dataset.id) select(tr.dataset.id); });
+ltable.addEventListener('click', e => {
+  const tg = e.target.closest('.ltog'); if (tg && !tg.classList.contains('sp')){ toggle(tg.closest('tr').dataset.id); return; }
+  const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('input,select,a')) select(tr.dataset.id);
+});
+ltable.addEventListener('dblclick', e => { if (e.target.closest('input,select,a,.ltog')) return; const tr = e.target.closest('tr[data-id]'); if (tr) openEditor(tr.dataset.id); });
+ltable.addEventListener('contextmenu', e => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; e.preventDefault(); select(tr.dataset.id); openTileMenu(tr.dataset.id, e.clientX, e.clientY); });
+$('#listView').addEventListener('contextmenu', e => { if (e.target.closest('tr[data-id]')) return; e.preventDefault(); openBgMenu(e.clientX, e.clientY); });
+// Zeilen per Griff verschieben (Maus und Touch); langes Drücken auf den Griff öffnet das Menü
+let ldrag = null;
+ltable.addEventListener('pointerdown', e => {
+  const g = e.target.closest('td.grip, td.c-code'); if (!g || e.button !== 0) return;
+  const tr = g.closest('tr'), id = tr.dataset.id;
+  select(id);
+  const isGrip = g.classList.contains('grip');
+  ldrag = {id, x:e.clientX, y:e.clientY, pid:e.pointerId, started:false, grip:isGrip,
+    timer: e.pointerType !== 'mouse' ? setTimeout(() => { if (ldrag && !ldrag.started){ const p = ldrag; ldrag = null; openTileMenu(p.id, p.x, p.y); menuOpenedAt = Date.now(); } }, 550) : null};
+  if (isGrip) e.preventDefault();
+});
+window.addEventListener('pointermove', e => {
+  if (!ldrag || e.pointerId !== ldrag.pid) return;
+  if (!ldrag.started){
+    if (Math.hypot(e.clientX - ldrag.x, e.clientY - ldrag.y) < 6) return;
+    clearTimeout(ldrag.timer);
+    if (!ldrag.grip || ldrag.id === doc.root.id){ ldrag = null; return; }
+    ldrag.started = true;
+    const n = idx.byId.get(ldrag.id);
+    ldrag.ids = subtreeIds(n);
+    ldrag.ghost = document.createElement('div'); ldrag.ghost.className = 'row-ghost';
+    ldrag.ghost.textContent = codeOf(n.id) + '  ' + n.title + (n.children.length ? `  (+${countDesc(n)})` : '');
+    document.body.appendChild(ldrag.ghost);
+    ltable.querySelectorAll('tr[data-id]').forEach(r => { if (ldrag.ids.has(r.dataset.id)) r.classList.add('drag-src'); });
+    ldrag.raf = requestAnimationFrame(listDragLoop);
+  }
+  ldrag.lx = e.clientX; ldrag.ly = e.clientY;
+  ldrag.ghost.style.transform = `translate(${e.clientX + 12}px,${e.clientY - 14}px)`;
+  listDropTarget();
+});
+function listDropTarget(){
+  ltable.querySelectorAll('.drop-before,.drop-after,.drop-child').forEach(r => r.classList.remove('drop-before', 'drop-after', 'drop-child'));
+  ldrag.target = null;
+  const el = document.elementFromPoint(ldrag.lx, ldrag.ly); const tr = el && el.closest && el.closest('#ltable tr[data-id]');
+  if (!tr || ldrag.ids.has(tr.dataset.id)) return;
+  const r = tr.getBoundingClientRect(), fy = (ldrag.ly - r.top) / r.height;
+  let zone = fy < 0.3 ? 'before' : fy > 0.7 ? 'after' : 'child';
+  if (tr.dataset.id === doc.root.id) zone = 'child';
+  tr.classList.add('drop-' + zone); ldrag.target = tr.dataset.id; ldrag.zone = zone;
+}
+function listDragLoop(){
+  if (!ldrag || !ldrag.started) return;
+  const r = lscroll.getBoundingClientRect();
+  if (ldrag.ly < r.top + 40) lscroll.scrollTop -= 12; else if (ldrag.ly > r.bottom - 40) lscroll.scrollTop += 12;
+  listDropTarget();
+  ldrag.raf = requestAnimationFrame(listDragLoop);
+}
+function endListDrag(e){
+  if (!ldrag || e.pointerId !== ldrag.pid) return;
+  clearTimeout(ldrag.timer);
+  const d = ldrag; ldrag = null;
+  if (!d.started) return;
+  cancelAnimationFrame(d.raf); d.ghost.remove();
+  ltable.querySelectorAll('.drop-before,.drop-after,.drop-child,.drag-src').forEach(r => r.classList.remove('drop-before', 'drop-after', 'drop-child', 'drag-src'));
+  if (d.target && e.type !== 'pointercancel') moveNode(d.id, d.target, d.zone);
+}
+window.addEventListener('pointerup', endListDrag);
+window.addEventListener('pointercancel', endListDrag);
+function openListView(){
+  const cur = doc.settings.listCols || DEFAULT_LIST_COLS;
+  const body = `<div class="form"><p class="hint">Welche Spalten sollen in der AP-Liste angezeigt werden? Nr. und Bezeichnung sind immer sichtbar.</p>` +
+    LIST_COLS.map(c => `<label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--fg);font-weight:400;margin:7px 0"><input type="checkbox" value="${c.key}"${cur.includes(c.key) ? ' checked' : ''}> ${c.label}</label>`).join('') + '</div>';
+  let box;
+  modal({title:'Ansicht – Spalten', body, buttons:[
+    {label:'Standard', action:(el) => { el.closest('.modal').querySelectorAll('input[type=checkbox]').forEach(cb => cb.checked = DEFAULT_LIST_COLS.includes(cb.value)); }},
+    {label:'Abbrechen', value:null},
+    {label:'Übernehmen', primary:true, action:(el, close) => { close([...el.closest('.modal').querySelectorAll('input[type=checkbox]:checked')].map(cb => cb.value)); }}
+  ]}).then(v => { if (!v) return; doc.settings.listCols = v; dirty = true; render(); scheduleAutosave(); });
+}
+
+/* ================= Gantt-Modul ================= */
+const GZ = {day:{px:30, pad:3}, week:{px:7, pad:7}, month:{px:2.3, pad:15}, year:{px:0.45, pad:45}};
+const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const gscroll = $('#gScroll');
+function isoWeek(d){ const t = d + 3 - ((dow(d) + 6) % 7); const y = new Date(t * DAYMS).getUTCFullYear(); const j4 = isoToDay(y + '-01-04'); const t4 = j4 + 3 - ((dow(j4) + 6) % 7); return 1 + Math.round((t - t4) / 7); }
+const ymd = d => { const x = new Date(d * DAYMS); return [x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate()]; };
+let gstate = {d0:0, px:7, rows:[]};
+const GANTT = {
+  mount(){ runPlan({silent:true}); requestAnimationFrame(() => { if (!gstate.scrolled){ GANTT.scrollToDay(isoToDay(doc.root.ps || todayISO()) - 2, true); gstate.scrolled = true; } }); },
+  render(){
+    const keepL = gscroll.scrollLeft, keepT = gscroll.scrollTop, keepD0 = gstate.d0, keepPx = gstate.px;
+    const fs = FS(), RH = Math.round(fs * 2.15 + 2), HR = Math.round(fs * 1.75);
+    const rows = visibleRows();
+    if (!doc.root.ps){
+      gscroll.innerHTML = `<div class="g-msg"><b>Noch keine Planung vorhanden.</b><br>Trage in der AP-Liste Dauern und Vorgänger ein und klicke auf „Jetzt planen“ – oder hier oben auf „Neu planen“.</div>`;
+      gstate.rows = rows; return;
+    }
+    const z = GZ[doc.settings.ganttZoom] || GZ.week, px = z.px;
+    let d0 = isoToDay(doc.root.ps) - z.pad, d1 = isoToDay(doc.root.pe) + z.pad;
+    const today = isoToDay(todayISO());
+    d0 = Math.min(d0, today - z.pad); d1 = Math.max(d1, today + z.pad);
+    const zk = doc.settings.ganttZoom || 'week';
+    if (zk === 'week') d0 -= (dow(d0) + 6) % 7;
+    else if (zk === 'month'){ const [y, m] = ymd(d0); d0 = isoToDay(dayToISO(Date.UTC(y, m, 1) / DAYMS)); }
+    else if (zk === 'year'){ const [y] = ymd(d0); d0 = Date.UTC(y, 0, 1) / DAYMS; const [y1] = ymd(d1); d1 = Date.UTC(y1 + 1, 0, 1) / DAYMS - 1; }
+    const cols = [Math.round(fs * 3.6), Math.round(fs * 17), Math.round(fs * 5.6), Math.round(fs * 5.6), Math.round(fs * 4.4)];
+    const LW = cols.reduce((a, b) => a + b, 0), gcols = cols.map(c => c + 'px').join(' ');
+    const avail = gscroll.clientWidth - LW - 2;
+    if ((d1 - d0 + 1) * px < avail) d1 = d0 + Math.ceil(avail / px);
+    const W = Math.ceil((d1 - d0 + 1) * px), H = rows.length * RH, X = d => (d - d0) * px;
+    // Zeitachse: obere und untere Zeile
+    const segs = (keyFn, labelFn) => { const out = []; let cur = null;
+      for (let d = d0; d <= d1; d++){ const k = keyFn(d); if (!cur || cur.k !== k){ cur = {k, a:d, b:d, l:labelFn(d)}; out.push(cur); } else cur.b = d; } return out; };
+    let top, bot;
+    if (zk === 'day'){ top = segs(d => ymd(d)[0] * 12 + ymd(d)[1], d => MONTHS[ymd(d)[1]] + ' ' + ymd(d)[0]); bot = segs(d => d, d => String(ymd(d)[2])); }
+    else if (zk === 'week'){ top = segs(d => ymd(d)[0] * 12 + ymd(d)[1], d => MONTHS[ymd(d)[1]].slice(0, 3) + ' ' + ymd(d)[0]); bot = segs(d => d - ((dow(d) + 6) % 7), d => 'KW ' + isoWeek(d)); }
+    else if (zk === 'month'){ top = segs(d => ymd(d)[0], d => String(ymd(d)[0])); bot = segs(d => ymd(d)[0] * 12 + ymd(d)[1], d => MONTHS[ymd(d)[1]].slice(0, 3)); }
+    else { top = segs(d => ymd(d)[0], d => String(ymd(d)[0])); bot = segs(d => ymd(d)[0] * 4 + Math.floor(ymd(d)[1] / 3), d => 'Q' + (Math.floor(ymd(d)[1] / 3) + 1)); }
+    mctx.font = `${Math.round(fs * .82)}px Helvetica, Arial, sans-serif`;
+    const fitLbl = (l, w) => mctx.measureText(l).width < w - 4 ? l : (mctx.measureText(l.replace(/^KW /, '')).width < w - 4 ? l.replace(/^KW /, '') : '');
+    let hs = `<svg width="${W}" height="${HR * 2}" font-family="${FONT}" font-size="${Math.round(fs * .82)}">`;
+    top.forEach(s => { const x = X(s.a), w = (s.b - s.a + 1) * px; hs += `<line x1="${x}" y1="0" x2="${x}" y2="${HR}" stroke="#d4d8df"/>`;
+      const lbl = mctx.measureText(s.l).width < w - 6 ? s.l : (mctx.measureText(s.l.slice(0, 3)).width < w - 6 ? s.l.slice(0, 3) : '');
+      if (lbl) hs += `<text x="${x + 5}" y="${HR * .68}" fill="#374151" font-weight="bold">${esc(lbl)}</text>`; });
+    bot.forEach(s => { const x = X(s.a), w = (s.b - s.a + 1) * px; const we = zk === 'day' && (dow(s.a) === 0 || dow(s.a) === 6);
+      if (we) hs += `<rect x="${x}" y="${HR}" width="${w}" height="${HR}" fill="#e9ecf1"/>`;
+      hs += `<line x1="${x}" y1="${HR}" x2="${x}" y2="${HR * 2}" stroke="#d4d8df"/>`;
+      const l = fitLbl(s.l, w); if (l) hs += `<text x="${x + w / 2}" y="${HR * 1.68}" text-anchor="middle" fill="#4b5563">${esc(l)}</text>`; });
+    hs += `<line x1="0" y1="${HR}" x2="${W}" y2="${HR}" stroke="#d4d8df"/></svg>`;
+    // Diagramm
+    let bs = `<svg width="${W}" height="${H}" font-family="${FONT}" font-size="${Math.round(fs * .8)}"><defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#64748b"/></marker></defs>`;
+    rows.forEach((r, i) => { if (r.n.id === sel) bs += `<rect class="gsel" x="0" y="${i * RH}" width="${W}" height="${RH}" fill="#e8f0ff"/>`; else if (i % 2) bs += `<rect x="0" y="${i * RH}" width="${W}" height="${RH}" fill="#fafbfc"/>`; });
+    if (doc.settings.calendar !== 'cal' && (zk === 'day' || zk === 'week')) for (let d = d0; d <= d1; d++) if (dow(d) === 6) bs += `<rect x="${X(d)}" y="0" width="${2 * px}" height="${H}" fill="#eef0f4" opacity=".8"/>`;
+    bot.forEach(s => { bs += `<line x1="${X(s.a)}" y1="0" x2="${X(s.a)}" y2="${H}" stroke="#eceef2"/>`; });
+    top.forEach(s => { bs += `<line x1="${X(s.a)}" y1="0" x2="${X(s.a)}" y2="${H}" stroke="#d9dde3"/>`; });
+    if (today >= d0 && today <= d1) bs += `<line x1="${X(today) + px / 2}" y1="0" x2="${X(today) + px / 2}" y2="${H}" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="4 3"><title>Heute</title></line>`;
+    const rowOf = new Map(); rows.forEach((r, i) => rowOf.set(r.n.id, i));
+    const visRow = id => { for (let x = idx.byId.get(id); x; x = idx.parent.get(x.id)) if (rowOf.has(x.id)) return rowOf.get(x.id); return null; };
+    const msX = n => X(isoToDay(n.ps)) + px / 2;
+    // Abhängigkeitspfeile
+    bs += '<g fill="none" stroke="#64748b" stroke-width="1.2">';
+    rows.forEach((r, i) => {
+      const n = r.n; if (!n.ps) return;
+      predIds(n).forEach(pid => {
+        const pj = visRow(pid), pn = idx.byId.get(pid); if (pj == null || !pn.ps || pj === i) return;
+        const pv = rows[pj].n;
+        const x1 = isMilestone(pv) ? msX(pv) + RH * .2 : X(isoToDay(pv.pe) + 1), y1 = pj * RH + RH / 2;
+        const x2 = isMilestone(n) ? msX(n) - RH * .22 : X(isoToDay(n.ps)), y2 = i * RH + RH / 2;
+        const ym = (y2 > y1 ? i * RH : (i + 1) * RH);
+        const d = x2 - 8 >= x1 + 4 ? `M${x1} ${y1} H${x2 - 8} V${y2} H${x2}` : `M${x1} ${y1} H${x1 + 6} V${ym} H${x2 - 8} V${y2} H${x2}`;
+        bs += `<path d="${d}" marker-end="url(#arr)"/>`;
+      });
+    });
+    bs += '</g>';
+    // Balken
+    rows.forEach((r, i) => {
+      const n = r.n; if (!n.ps) return;
+      const y = i * RH, s = isoToDay(n.ps), e = isoToDay(n.pe);
+      const tip = `<title>${esc(codeOf(n.id) + ' ' + n.title)}\n${esc(fmtDate(n.ps))}${n.pe !== n.ps ? ' – ' + esc(fmtDate(n.pe)) : ''}${n.staff && n.staff.length ? '\n' + esc(n.staff.join(', ')) : ''}</title>`;
+      let xEnd;
+      if (isMilestone(n)){
+        const cx = msX(n), cy = y + RH / 2, rr = RH * .22;
+        bs += `<path d="M${cx} ${cy - rr} L${cx + rr} ${cy} L${cx} ${cy + rr} L${cx - rr} ${cy} Z" fill="${n.late ? '#dc2626' : '#111827'}">${tip}</path>`;
+        if (n.late && n.wish){ const wx = X(isoToDay(n.wish)) + px / 2; bs += `<path d="M${wx} ${cy - rr} L${wx + rr} ${cy} L${wx} ${cy + rr} L${wx - rr} ${cy} Z" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="2 2"><title>Wunschtermin ${esc(fmtDate(n.wish))} – nicht haltbar</title></path>`; }
+        xEnd = cx + rr;
+      } else if (n.children.length){
+        const x1 = X(s), x2 = X(e + 1), bh = RH * .22, by = y + RH * .36;
+        bs += `<path d="M${x1} ${by} H${x2} V${by + bh + 5} L${x2 - 6} ${by + bh} H${x1 + 6} L${x1} ${by + bh + 5} Z" fill="#1f2937">${tip}</path>`;
+        xEnd = x2;
+      } else {
+        const x1 = X(s), w = Math.max(3, X(e + 1) - x1);
+        bs += `<rect x="${x1}" y="${y + RH * .24}" width="${w}" height="${RH * .52}" rx="3" fill="${lvlColor(Math.max(1, r.lvl))}">${tip}</rect>`;
+        xEnd = x1 + w;
+      }
+      bs += `<text x="${xEnd + 6}" y="${y + RH / 2 + fs * .3}" fill="#4b5563">${esc(n.title)}</text>`;
+    });
+    bs += '</svg>';
+    // linke Spalten
+    let lh = '';
+    rows.forEach(({n, lvl}) => {
+      const isSum = n.children.length > 0, ms = isMilestone(n);
+      const dd = n.ps ? (ms ? '◆' : workdaysBetween(n.ps, n.pe) + ' Tg.') : '';
+      lh += `<div class="g-row${isSum ? ' sum' : ''}${n.id === sel ? ' sel' : ''}" data-id="${n.id}" style="grid-template-columns:${gcols};height:${RH}px">` +
+        `<div class="dt">${esc(codeOf(n.id))}</div>` +
+        `<div class="gname" style="padding-left:${5 + lvl * Math.round(fs * 1.3)}px">${isSum ? `<button class="ltog">${n.lcol ? '▸' : '▾'}</button>` : '<button class="ltog sp" tabindex="-1"></button>'}${ms ? `<span class="msym${n.late ? ' late' : ''}">◆</span>` : ''}<span class="t" title="${esc(n.title)}">${esc(n.title)}</span></div>` +
+        `<div class="dt" title="${esc(fmtDate(n.ps))}">${esc(fmtShort(n.ps))}</div><div class="dt" title="${esc(fmtDate(n.pe))}">${esc(fmtShort(n.pe))}</div><div class="dt" style="text-align:right">${dd}</div></div>`;
+    });
+    const corner = ['Nr.', 'Bezeichnung', 'Start', 'Ende', 'Dauer'].map(t => `<div>${t}</div>`).join('');
+    gscroll.innerHTML = `<div class="g-grid" style="grid-template-columns:${LW}px ${W}px;grid-template-rows:${HR * 2}px ${H}px">` +
+      `<div class="g-corner" style="grid-template-columns:${gcols}">${corner}</div><div class="g-thead">${hs}</div>` +
+      `<div class="g-left">${lh}</div><div class="g-chart">${bs}</div></div>`;
+    gstate = Object.assign(gstate, {d0, d1, px, RH, LW, rows, W});
+    // Scrollposition halten (bei Zoomwechsel: gleicher Tag in der Mitte)
+    if (keepPx !== px && keepPx){ const vw = gscroll.clientWidth - LW; const midDay = keepD0 + (keepL + vw / 2) / keepPx; gscroll.scrollLeft = (midDay - d0) * px - vw / 2; }
+    else gscroll.scrollLeft = keepL + (keepD0 && keepD0 !== d0 ? (keepD0 - d0) * px : 0);
+    gscroll.scrollTop = keepT;
+  },
+  select(id){
+    gscroll.querySelectorAll('.g-row.sel').forEach(r => r.classList.remove('sel'));
+    if (id){ const r = gscroll.querySelector(`.g-row[data-id="${id}"]`); if (r) r.classList.add('sel'); }
+    const svg = gscroll.querySelector('.g-chart svg'); if (!svg) return;
+    svg.querySelectorAll('.gsel').forEach(x => x.remove());
+    const i = gstate.rows.findIndex(r => r.n.id === id);
+    if (i >= 0){ const rc = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); rc.setAttribute('class', 'gsel'); rc.setAttribute('x', 0); rc.setAttribute('y', i * gstate.RH); rc.setAttribute('width', gstate.W); rc.setAttribute('height', gstate.RH); rc.setAttribute('fill', '#e8f0ff'); svg.insertBefore(rc, svg.children[1]); }
+  },
+  reveal(id){
+    const i = gstate.rows.findIndex(r => r.n.id === id); if (i < 0) return;
+    const top = i * gstate.RH, vh = gscroll.clientHeight - Math.round(FS() * 3.5);
+    if (top < gscroll.scrollTop) gscroll.scrollTop = top; else if (top + gstate.RH > gscroll.scrollTop + vh) gscroll.scrollTop = top + gstate.RH - vh;
+  },
+  rename(id){ openEditor(id); },
+  scrollToDay(d, left){ const vw = gscroll.clientWidth - (gstate.LW || 0); gscroll.scrollLeft = (d - gstate.d0) * gstate.px - (left ? 0 : vw / 2); },
+  setZoom(z){ if (!GZ[z]) return; doc.settings.ganttZoom = z; render(); scheduleAutosave(); },
+  fitZoom(){
+    if (!doc.root.ps) return;
+    const span = isoToDay(doc.root.pe) - isoToDay(doc.root.ps) + 1, vw = gscroll.clientWidth - (gstate.LW || 300) - 20;
+    const z = ['day', 'week', 'month', 'year'].find(k => (span + 2 * GZ[k].pad) * GZ[k].px <= vw) || 'year';
+    GANTT.setZoom(z); requestAnimationFrame(() => GANTT.scrollToDay(isoToDay(doc.root.ps) - GZ[z].pad, true));
+  },
+  keydown(e){
+    const k = e.key;
+    if (!sel){ if (k === 'ArrowDown' || k === 'ArrowUp'){ e.preventDefault(); select(doc.root.id); } return; }
+    const rows = visibleRows(), i = rows.findIndex(r => r.n.id === sel);
+    if (k === 'ArrowUp' || k === 'ArrowDown'){ e.preventDefault(); const r = rows[i + (k === 'ArrowUp' ? -1 : 1)]; if (r){ select(r.n.id); reveal(r.n.id); } }
+    else if (k === ' '){ e.preventDefault(); toggle(sel); }
+    else if (k === 'Enter' || k === 'F2'){ e.preventDefault(); openEditor(sel); }
+    else if (k === 'Delete' || k === 'Backspace'){ e.preventDefault(); deleteNode(sel); }
+  }
+};
+MODULES.gantt = GANTT;
+const gRowAt = e => { const r = e.target.closest('.g-row'); if (r) return r.dataset.id;
+  const ch = e.target.closest('.g-chart'); if (!ch) return null; const y = e.clientY - ch.getBoundingClientRect().top; const i = Math.floor(y / gstate.RH); return gstate.rows[i] ? gstate.rows[i].n.id : null; };
+let gLast = {id:null, t:0}, gPress = null;
+gscroll.addEventListener('click', e => {
+  const tg = e.target.closest('.ltog'); if (tg){ if (!tg.classList.contains('sp')) toggle(tg.closest('.g-row').dataset.id); return; }
+  const id = gRowAt(e); if (!id) return;
+  const now = Date.now();
+  if (gLast.id === id && now - gLast.t < 420){ gLast = {id:null, t:0}; openEditor(id); } else { gLast = {id, t:now}; select(id); }
+});
+gscroll.addEventListener('contextmenu', e => { e.preventDefault(); const id = gRowAt(e); if (id){ select(id); openTileMenu(id, e.clientX, e.clientY); } else openBgMenu(e.clientX, e.clientY); });
+gscroll.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; const id = gRowAt(e); if (!id) return;
+  gPress = {id, x:e.clientX, y:e.clientY, t:setTimeout(() => { if (gPress){ select(gPress.id); openTileMenu(gPress.id, gPress.x, gPress.y); menuOpenedAt = Date.now(); gPress = null; } }, 600)}; });
+gscroll.addEventListener('pointermove', e => { if (gPress && Math.hypot(e.clientX - gPress.x, e.clientY - gPress.y) > 8){ clearTimeout(gPress.t); gPress = null; } });
+gscroll.addEventListener('pointerup', () => { if (gPress){ clearTimeout(gPress.t); gPress = null; } });
+gscroll.addEventListener('wheel', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  const order = ['day', 'week', 'month', 'year'], i = order.indexOf(doc.settings.ganttZoom || 'week');
+  const now = Date.now(); if (gscroll._wz && now - gscroll._wz < 250) return; gscroll._wz = now;
+  const j = clamp(i + (e.deltaY > 0 ? 1 : -1), 0, 3); if (j !== i) GANTT.setZoom(order[j]);
+}, {passive:false});
+
+/* ================= WBS-Modul registrieren ================= */
+MODULES.wbs = {
+  render: wbsRender, select: wbsSelect, reveal: ensureVisible, rename: inlineEdit,
+  mount(){ applyView(); requestAnimationFrame(fit); },
+  keydown(e){
+    const k = e.key;
+    if (k === '+' || k === '='){ setZoom(view.s * 1.2); return; }
+    if (k === '-'){ setZoom(view.s / 1.2); return; }
+    if (k === '0'){ fit(); return; }
+    if (!sel) { if (k.startsWith('Arrow')) { select(doc.root.id); ensureVisible(doc.root.id); e.preventDefault(); } return; }
+    const n = idx.byId.get(sel), p = idx.parent.get(sel);
+    if (k === 'Delete' || k === 'Backspace'){ e.preventDefault(); deleteNode(sel); }
+    else if (k === 'F2' || (k === 'Enter' && !e.shiftKey)){ e.preventDefault(); inlineEdit(sel); }
+    else if (k === 'Enter' && e.shiftKey){ e.preventDefault(); addSibling(sel, 'after'); }
+    else if (k === 'Tab'){ e.preventDefault(); addChild(sel); }
+    else if (k === ' '){ e.preventDefault(); toggle(sel); }
+    else if (k.startsWith('Arrow')){
+      e.preventDefault(); let t = null;
+      if (k === 'ArrowUp') t = p;
+      else if (k === 'ArrowDown') t = (!n.collapsed && n.children[0]) || null;
+      else if (p){ const i = p.children.indexOf(n); t = p.children[i + (k === 'ArrowLeft' ? -1 : 1)] || null; }
+      if (t){ select(t.id); ensureVisible(t.id); }
+    }
+  }
+};
+
+/* ================= Hilfe ================= */
+function openHelp(){
+  const common = `<h4>Modus wechseln</h4><ul><li>Oben links auf <b>${MODE_LABEL[mode]} ▾</b> klicken: WBS, AP-Liste oder Gantt. Alle drei arbeiten mit denselben Daten (eine .wbs.json-Datei).</li>
+    <li><b>A− / A+</b> ändert die Schriftgröße in allen Ansichten.</li></ul>
+  <h4>Daten</h4><ul><li>„Speichern“ schreibt eine <b>.wbs.json</b>-Datei (offenes JSON, Anhänge eingebettet). „Öffnen“ oder Datei auf die Fläche ziehen lädt sie wieder.</li>
+    <li>Zusätzlich wird der Stand automatisch in diesem Browser zwischengespeichert – das ersetzt nicht das Speichern als Datei.</li>
+    <li><kbd>${MOD}Z</kbd>/<kbd>${MOD}Y</kbd> rückgängig/wiederholen · <kbd>${MOD}C</kbd>/<kbd>${MOD}X</kbd>/<kbd>${MOD}V</kbd> kopieren/ausschneiden/einfügen · <kbd>${MOD}S</kbd> speichern · <kbd>${MOD}O</kbd> öffnen</li></ul>`;
+  const planning = `<h4>Planung</h4><ul>
+    <li><b>Dauer</b> in Stunden, Tagen, Wochen oder Monaten. <b>Dauer 0 = Meilenstein</b> ◆.</li>
+    <li><b>Vorgänger</b> als PSP-Nummern, z. B. <kbd>1.2; 3</kbd>. Das AP beginnt, wenn alle Vorgänger fertig sind. Die <b>Nachfolger</b> werden automatisch ermittelt. Ein übergeordnetes AP als Vorgänger heißt: warten, bis alle seine Unter-AP fertig sind; Vorgänger eines übergeordneten AP gelten für alle seine Unter-AP.</li>
+    <li><b>Wunschtermin</b> (nur Meilensteine): liegt er nach dem berechneten Termin, gilt der Wunschtermin. Liegt er davor, wird er <span style="color:#dc2626;font-weight:700">rot</span> markiert und der berechnete Termin gilt.</li>
+    <li><b>Jetzt planen</b> berechnet alle Termine ab dem Projektstart. Wird der Knopf <span style="color:#ea580c;font-weight:700">orange</span>, wurden seitdem Dauern oder Abhängigkeiten geändert.</li>
+    <li>Kalender: Arbeitstage (Mo–Fr; 1 Woche = 5, 1 Monat = 20 Arbeitstage; Stunden: 8 Std. = 1 Tag, aufgerundet) oder Kalendertage. Feiertage werden nicht berücksichtigt. AP ohne Dauer werden mit 1 Tag angesetzt.</li>
+    <li>Übergeordnete AP sind Sammelvorgänge: ihr Zeitraum ergibt sich aus den Unter-AP.</li></ul>`;
+  const wbs = `<h4>Arbeitspakete anlegen</h4><ul>
+    <li>Maus über eine Kachel (iPad: Kachel antippen) → blaue <b>+</b> links/rechts legen ein AP auf gleicher Ebene an, das grüne <b>+</b> unten ein Unter-AP.</li>
+    <li>Beim Anlegen kannst du gleich den Namen tippen. <kbd>Enter</kbd> fertig, <kbd>Tab</kbd> fertig + nächstes AP daneben, <kbd>⇧Tab</kbd> fertig + Unter-AP.</li></ul>
+  <h4>Bearbeiten</h4><ul>
+    <li><b>Markiertes AP nochmal anklicken</b> → direkt umbenennen.</li>
+    <li><b>Doppelklick / Doppeltipp</b> öffnet die Eigenschaften (Beschreibung, Dauer, Vorgänger, Wunschtermin, Mitarbeiter, Kosten, Link, Anhänge).</li>
+    <li><b>Rechtsklick</b> (iPad: lange drücken): Löschen, Kopieren, Ausschneiden, Einfügen (parallel oder als Unter-AP), Summen …</li>
+    <li><b>Verschieben:</b> Kachel ziehen und auf ein anderes AP fallen lassen. Mitte = als Unter-AP, linker/rechter Rand = davor/dahinter. Unter-AP wandern immer mit.</li></ul>
+  <h4>Ansicht</h4><ul>
+    <li>Knopf unten rechts in der Kachel klappt Unter-AP auf/zu. Zugeklappte Kacheln mit Unter-AP haben einen <b>fetten Rahmen</b>.</li>
+    <li>Verschieben: Hintergrund ziehen oder scrollen. Zoomen: <kbd>${MOD}</kbd>+Mausrad, Pinch, Knöpfe oben. „B“/„H“ = Kachelgröße, „Kompakt“ = unterste Ebene untereinander.</li>
+    <li>Tasten: <kbd>Tab</kbd> Unter-AP · <kbd>⇧Enter</kbd> AP daneben · <kbd>F2</kbd> umbenennen · <kbd>Entf</kbd> löschen · <kbd>Leertaste</kbd> auf/zu · Pfeiltasten · <kbd>+</kbd>/<kbd>−</kbd>/<kbd>0</kbd> Zoom</li></ul>`;
+  const list = `<h4>AP-Liste</h4><ul>
+    <li>Alle Felder direkt in der Tabelle bearbeiten. <kbd>Enter</kbd> oder <kbd>↓</kbd>/<kbd>↑</kbd> springt zur gleichen Spalte in der nächsten/vorigen Zeile, <kbd>Esc</kbd> verwirft.</li>
+    <li><b>Verschieben:</b> am Griff ⋮⋮ ziehen. Oberer/unterer Rand der Zielzeile = davor/danach, Mitte = als Unter-AP. Oder die Knöpfe ⇤ ⇥ ↑ ↓ oben.</li>
+    <li>Zeile markiert (nicht im Eingabefeld): <kbd>Tab</kbd>/<kbd>⇧Tab</kbd> ein-/ausrücken · <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> verschieben · <kbd>⇧Enter</kbd> neues AP darunter · <kbd>Einfg</kbd> Unter-AP · <kbd>Entf</kbd> löschen · <kbd>Leertaste</kbd> auf/zu</li>
+    <li><b>Doppelklick</b> auf Nr. oder einen grauen Bereich öffnet die Eigenschaften. Rechtsklick (iPad: lange auf ⋮⋮ drücken) öffnet das Menü.</li>
+    <li><b>Ansicht …</b> wählt weitere Spalten (Mitarbeiter, Kosten, Beschreibung, Link, Anhänge, Ebene).</li></ul>`;
+  const gantt = `<h4>Gantt</h4><ul>
+    <li>Beim Öffnen wird automatisch neu geplant. Balken = AP, schwarze Klammer = übergeordnetes AP, ◆ = Meilenstein (rot = Wunschtermin nicht haltbar, gestrichelt = Wunschtermin). Pfeile = Vorgänger → Nachfolger. Rote Linie = heute.</li>
+    <li>Zoom: <b>Tage, Wochen (KW), Monate, Jahre</b> oben oder <kbd>${MOD}</kbd>+Mausrad. „Gesamt“ wählt die Stufe, bei der alles sichtbar ist.</li>
+    <li>▸/▾ klappt Unter-AP ein und aus (gleiche Einstellung wie in der AP-Liste). Klick markiert, Doppelklick öffnet die Eigenschaften, Rechtsklick das Menü.</li></ul>`;
+  const usage = mode === 'wbs' ? wbs + common : mode === 'list' ? list + planning + common : gantt + planning + common;
+  const here = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/index\.html$/, '') : 'https://app-laden.github.io/simplewbs/';
+  const install = `<h4>Adresse</h4><p><b>${esc(here)}</b></p>
+    <p>Die App wird einmal mit Internet geladen und auf dem Gerät gespeichert. Danach läuft sie auch <b>offline</b>.</p>
+    <h4>iPad / iPhone</h4><ul><li>Adresse in <b>Safari</b> öffnen → Teilen □↑ → „Zum Home-Bildschirm“ („Als Web-App öffnen“ eingeschaltet lassen) → Hinzufügen.</li><li>Danach nur noch über das Symbol starten.</li></ul>
+    <h4>Android</h4><ul><li>Adresse in <b>Chrome</b> öffnen → ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.</li></ul>
+    <h4>Mac</h4><ul><li><b>Safari</b> → Ablage → „Zum Dock hinzufügen“ (ab macOS Sonoma) – oder in Chrome/Edge das Installieren-Symbol in der Adresszeile – oder einfach ein Lesezeichen.</li></ul>
+    <h4>Windows</h4><ul><li>In <b>Edge</b> oder <b>Chrome</b> öffnen → Symbol „App installieren“ rechts in der Adresszeile (bzw. Menü ⋯ → Apps → „Diese Website als App installieren“).</li></ul>
+    <h4>Neue Version</h4><ul><li>App mit Internet öffnen → grüne Leiste <b>„Neue Version bereit“</b> antippen. Die App startet nie von selbst neu.</li></ul>
+    <h4>Daten zwischen Geräten</h4><ul><li>Jedes Gerät (und jeder Browser) hat seinen eigenen automatisch gesicherten Stand. Zum Weiterarbeiten auf einem anderen Gerät: <b>Speichern</b> (.wbs.json-Datei, z. B. in iCloud/OneDrive) und dort <b>Öffnen</b>. Dateien aus dem früheren WBS-Editor lassen sich genauso öffnen.</li></ul>`;
+  const privacy = `<h4>Datenschutz</h4>
+    <p>Alle Eingaben – Arbeitspakete, Namen von Mitarbeitern, Kosten, Termine und Anhänge – bleiben <b>auf diesem Gerät</b>: im Speicher des Browsers und in den Dateien, die du selbst speicherst. Es werden keine Eingaben an den Anbieter oder an Dritte übertragen. Die App lädt keine Inhalte von fremden Servern; auch die PDF-Funktion läuft auf dem Gerät.</p>
+    <p>Die App wird bei <b>GitHub</b> (GitHub Pages, GitHub Inc.) bereitgestellt. Beim Aufruf verarbeitet GitHub technische Daten wie die IP-Adresse, um die Seite auszuliefern. Links in Arbeitspaketen öffnen fremde Seiten nur, wenn du sie anklickst.</p>
+    <p>Wird der Website-Speicher des Browsers gelöscht, ist auch der automatisch gesicherte Stand weg – wichtige Planungen daher als Datei speichern.</p>
+    <h4>Haftungsausschluss</h4>
+    <p>Die App wird kostenlos und ohne Gewähr bereitgestellt. Für die Richtigkeit von Berechnungen (z. B. Termine, Summen, Dauern), für die Verfügbarkeit der App und für Datenverluste wird keine Haftung übernommen. Ergebnisse vor wichtigen Entscheidungen bitte selbst prüfen und Planungen regelmäßig als Datei sichern.</p>`;
+  const about = `<h4>Über diese App</h4>
+    <p><b>simplewbs</b> – Projektstrukturplan (WBS), AP-Liste mit Terminplanung und Gantt-Diagramm im Browser. (Früherer Arbeitstitel: WBS-Editor.)</p>
+    <p class="ver">Version ${VERSION}${isStandalone ? ' · als App installiert' : ''}</p>
+    <p>Private, kostenlose App ohne Werbung. Kontakt und Rückmeldungen: <a href="${KONTAKT_URL}" target="_blank" rel="noopener">${KONTAKT_URL.replace(/^https:\/\//, '')}</a></p>
+    <p class="hint">Verwendet jsPDF (MIT-Lizenz) für den PDF-Export. Dateiformat: offenes JSON (.wbs.json).</p>`;
+  const tabs = [['Bedienung', usage], ['Installation', install], ['Datenschutz & Haftung', privacy], ['Über diese App', about]];
+  const body = document.createElement('div'); body.className = 'help';
+  body.innerHTML = `<div class="htabs">${tabs.map((t, i) => `<button type="button" data-i="${i}"${i ? '' : ' class="on"'}>${t[0]}</button>`).join('')}</div><div class="hbody">${tabs[0][1]}</div>`;
+  body.querySelector('.htabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+    body.querySelectorAll('.htabs button').forEach(x => x.classList.toggle('on', x === b)); body.querySelector('.hbody').innerHTML = tabs[+b.dataset.i][1]; });
+  modal({title:'Hilfe – simplewbs ' + VERSION, size:'wide', closeOnBack:true, body, buttons:[{label:'OK', value:1, primary:true}]});
+}
+
+/* ================= Toolbar & Tastatur ================= */
+$('#toolbar').addEventListener('click', e => {
+  const gz = e.target.closest('[data-gz]'); if (gz){ GANTT.setZoom(gz.dataset.gz); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const need = f => () => { if (!sel){ toast('Bitte zuerst ein AP markieren'); return; } f(sel); };
+  ({
+    new: newDocAction, open: openDoc, save: saveDoc, undo, redo,
+    zoomIn: () => setZoom(view.s * 1.2), zoomOut: () => setZoom(view.s / 1.2), zoom100: () => setZoom(1), fit,
+    fsUp: () => setSetting('fontSize', clamp(FS() + 1, 9, 24)), fsDown: () => setSetting('fontSize', clamp(FS() - 1, 9, 24)),
+    plan: () => runPlan(),
+    lAdd: () => addSibling(sel || doc.root.id, 'after'), lAddChild: () => addChild(sel || doc.root.id),
+    lIn: need(indentNode), lOut: need(outdentNode), lUp: need(id => moveStep(id, -1)), lDown: need(id => moveStep(id, 1)), lDel: need(deleteNode),
+    lView: openListView, gFit: () => GANTT.fitZoom(), gToday: () => GANTT.scrollToDay(isoToDay(todayISO())),
+    print: openPrint, help: openHelp
+  })[b.dataset.act]?.();
+});
+const setSetting = (k, v) => { doc.settings[k] = v; dirty = true; render(); scheduleAutosave(); };
+$('#sW').addEventListener('input', e => setSetting('tileW', +e.target.value));
+$('#sH').addEventListener('input', e => setSetting('tileH', +e.target.value));
+$('#cCodes').addEventListener('change', e => setSetting('codes', e.target.checked));
+$('#cCompact').addEventListener('change', e => { setSetting('compact', e.target.checked); fit(); });
+$('#levelSel').addEventListener('change', e => { const v = e.target.value; if (!v) return; setLevel(v === 'all' ? Infinity : +v); });
+$('#pStart').addEventListener('change', e => { if (isISO(e.target.value)){ setSetting('projectStart', e.target.value); if (mode === 'gantt') runPlan({silent:true}); } });
+$('#pCal').addEventListener('change', e => { setSetting('calendar', e.target.value); if (mode === 'gantt') runPlan({silent:true}); });
+$('#modeBtn').addEventListener('click', e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  showMenu(Object.keys(MODE_LABEL).map(m => [(m === mode ? '✓ ' : '  ') + MODE_LABEL[m], {wbs:'Strukturplan', list:'Tabelle & Planung', gantt:'Zeitplan'}[m], () => setMode(m)]), r.left - 4, r.bottom - 2);
+});
+
+document.addEventListener('keydown', e => {
+  if (modals.length){ if (e.key === 'Escape'){ e.preventDefault(); modals[modals.length - 1](null); } return; }
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  const mod = e.metaKey || e.ctrlKey, k = e.key;
+  if (k === 'Escape'){ closeMenu(); if (drag) cancelDrag(); return; }
+  if (mod){
+    const kk = k.toLowerCase();
+    if (kk === 'z' && !e.shiftKey){ e.preventDefault(); undo(); return; }
+    if (kk === 'y' || (kk === 'z' && e.shiftKey)){ e.preventDefault(); redo(); return; }
+    if (kk === 's'){ e.preventDefault(); saveDoc(); return; }
+    if (kk === 'o'){ e.preventDefault(); openDoc(); return; }
+    if (kk === 'p'){ e.preventDefault(); if (mode === 'wbs') openPrint(); else toast('Drucken gibt es im WBS-Modus'); return; }
+    if (!sel) return;
+    if (kk === 'c'){ e.preventDefault(); copyNode(sel); }
+    else if (kk === 'x'){ e.preventDefault(); cutNode(sel); }
+    else if (kk === 'v'){ e.preventDefault(); pasteNode(sel); }
+    return;
+  }
+  curMod().keydown(e);
+});
+
+/* ================= Offline-Betrieb & Updates ================= */
+let swReg = null, updateRequested = false;
+async function flushAutosave(){ clearTimeout(autosaveT); try { await IDB.set('current', {json:serialize(false), fileName, dirty, mode}); } catch (e){} }
+function showUpdateBar(){ $('#updBar').classList.add('show'); }
+$('#updBar').addEventListener('click', async () => {
+  $('#updBar').textContent = 'Wird aktualisiert …';
+  await flushAutosave();
+  updateRequested = true;
+  if (swReg && swReg.waiting) swReg.waiting.postMessage('SKIP_WAITING'); else location.reload();
+});
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+  let hadController = !!navigator.serviceWorker.controller;   // erst neu laden, wenn vorher schon ein Service Worker steuerte
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(reg => {
+    swReg = reg;
+    if (reg.waiting && navigator.serviceWorker.controller) showUpdateBar();
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing; if (!w) return;
+      w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdateBar(); });
+    });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const had = hadController; hadController = true;
+    if (had && updateRequested){ updateRequested = false; location.reload(); }
+  });
+}
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+window.addEventListener('pagehide', () => { if (dirty) flushAutosave(); });
+
+/* ================= Start ================= */
+(async function init(){
+  let m = 'wbs';
+  try {
+    const saved = await IDB.get('current');
+    if (saved && saved.json){ loadData(JSON.parse(saved.json)); fileName = saved.fileName || null; dirty = !!saved.dirty; if (MODULES[saved.mode]) m = saved.mode; }
+  } catch (e){ /* kein Speicher verfügbar – mit neuer WBS starten */ }
+  setMode(m);
+})();
+</script>
+
+</body>
+</html>
